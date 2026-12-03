@@ -1,6 +1,6 @@
 // IMPORTANT: env import runs dotenv.config() as a side effect — must happen
 // before the startup check so .env values are loaded into process.env first.
-import { env } from './lib/env';
+import { env, ssoBootLine } from './lib/env';
 import { assertRequiredEnv } from './lib/startupCheck';
 
 // Fail-fast if any required deploy var is unset. Exits non-zero so Railway
@@ -23,6 +23,7 @@ import { startDigestRetentionSweeper } from './sweepers/digestRetention';
 import { startBackupCron } from './services/backup';
 import { startSubscriberSnapshot } from './services/subscriberSnapshot';
 import { startMetricsWarmer } from './services/metrics';
+import { startSsoStatusJob } from './services/sso/statusJob';
 import { startDigestScheduler } from './services/digest/scheduler';
 import { startLinkedInWorker } from './services/linkedin/worker';
 import { startFacebookWorker } from './services/facebook/worker';
@@ -88,6 +89,11 @@ app.listen(env.port, () => {
   startMetricsWarmer();
   startDigestScheduler(undefined, undefined, mockDigestSender ? { sender: mockDigestSender } : {});
   startAudienceSync();
+  // "Sign in with Taxscan CMS": one boot line (off / both / sso_only, or off with the variable that is missing), and the 10-minute
+  // status check only when it is on.
+  // eslint-disable-next-line no-console
+  console.log(ssoBootLine(env.sso));
+  startSsoStatusJob();
   // eslint-disable-next-line no-console
   console.log(noticesBootLine(env.notices, env.audience.cms.allowedIps));
   startLinkedInWorker();

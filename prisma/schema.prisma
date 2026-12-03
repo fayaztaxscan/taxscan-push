@@ -98,6 +98,19 @@ enum AuditAction {
   SOCIAL_PAGE_RESUMED
   // Surfaces: an admin started a Search Console history backfill (surface, range, chunk count only)
   SURFACES_BACKFILL_STARTED
+  // Sign in with Taxscan CMS (brief 2026-12-03-cms-sso). Reason codes and user ids only — never a token, a code, a secret or an address
+  SSO_LOGIN
+  SSO_LOGIN_REFUSED
+  SSO_LINKED
+  SSO_UNLINKED
+  SSO_STATUS_DEACTIVATED
+}
+
+// How a UserSession was opened: the password form, or "Sign in with Taxscan CMS". An sso session's logout also ends the CMS provider
+// session for Push; a password session's logout is unchanged.
+enum SessionVia {
+  password
+  sso
 }
 
 model Subscriber {
@@ -217,6 +230,16 @@ model User {
   updatedAt             DateTime  @updatedAt
   lastLoginAt           DateTime?
 
+  // "Sign in with Taxscan CMS" (brief 2026-12-03-cms-sso). A CMS account is linked to this user on (iss, sub) by an explicit act, never
+  // by e-mail alone. `cmsEmail` is only what the CMS last reported (shown on Account, never a key, never logged); `cmsActive` is the last
+  // answer of POST {issuer}/status (null = never checked); an unlink clears all six.
+  cmsIss       String?
+  cmsSub       String?
+  cmsEmail     String?
+  cmsLinkedAt  DateTime?
+  cmsActive    Boolean?
+  cmsCheckedAt DateTime?
+
   sessions           UserSession[]
   auditLogs          AuditLog[]
   campaigns          Campaign[]
@@ -224,6 +247,8 @@ model User {
   pushDevices        StaffPushSubscription[]
   whatsappPosts      WhatsAppPost[]
   whatsappGroupPosts WhatsAppGroupPost[]
+
+  @@unique([cmsIss, cmsSub])
 }
 
 // A staff member's own browser or phone, opted in from the admin ("Notify me on
@@ -286,8 +311,27 @@ model UserSession {
   createdAt DateTime @default(now())
   userAgent String?
   ipAddress String?
+  via       SessionVia @default(password)
 
   @@index([userId])
+  @@index([expiresAt])
+}
+
+// One in-flight "Sign in with Taxscan CMS" attempt (brief 2026-12-03-cms-sso §2). The browser holds only a random id in an HttpOnly,
+// SameSite=Lax, signed cookie; we keep its SHA-256 (`browserHash`) plus the `state`, `nonce` and PKCE verifier server-side. Single use
+// (deleted when the callback matches), expires after 10 minutes, expired rows swept. `purpose` = login | link | invite; `subjectId` =
+// the user who started a link, or the invite being accepted.
+model SsoLoginAttempt {
+  id           String   @id @default(cuid())
+  browserHash  String   @unique
+  state        String   @unique
+  nonce        String
+  codeVerifier String
+  purpose      String
+  subjectId    String?
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
   @@index([expiresAt])
 }
 

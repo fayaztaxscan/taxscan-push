@@ -75,6 +75,9 @@ export function logSecrets(): string[] {
     env.audience.cms.inboundSecretPrevious,
     env.audience.cms.pullSecret,
     env.audience.mailercloud.syncApiKey,
+    // Sign in with Taxscan CMS: the client secret (also the raw value, which counts even when SSO is off).
+    env.sso.clientSecret,
+    (process.env.SSO_CLIENT_SECRET ?? '').trim(),
     // The Telegram bot token sits in the Bot API URL path, so any error that quotes a URL would print it (brief 2026-11-09-telegram-channel).
     env.telegram.config?.token,
     (process.env.TELEGRAM_BOT_TOKEN ?? '').trim(),

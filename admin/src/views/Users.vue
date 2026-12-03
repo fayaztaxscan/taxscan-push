@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useApi } from '../composables/useApi';
 import { useAuth } from '../composables/useAuth';
 import type { ApiError } from '../composables/useApi';
+import { cmsCellState, showCmsColumn, splitAtSign, unlinkDescription, type CmsLink } from '../composables/ssoView';
 
 type UserRow = {
   id: string;
@@ -15,6 +16,8 @@ type UserRow = {
   lastLoginAt: string | null;
   /** Task 14: devices with digest notifications on, and the last one delivered. */
   pushDevices?: { count: number; lastSuccessAt: string | null };
+  /** "Sign in with Taxscan CMS": the link of this person (never the CMS user id). */
+  cms?: CmsLink;
 };
 
 const api = useApi();
@@ -23,6 +26,9 @@ const { user: meUser } = useAuth();
 // List state
 const items = ref<UserRow[]>([]);
 const total = ref(0);
+// "Sign in with Taxscan CMS": the CMS column and Unlink exist only while the server's switch is on (off = today's table).
+const ssoMode = ref<'off' | 'both' | 'sso_only'>('off');
+const cmsColumn = computed(() => showCmsColumn(ssoMode.value));
 const limit = ref(20);
 const offset = ref(0);
 const includeInactive = ref(false);
@@ -63,11 +69,12 @@ async function load(): Promise<void> {
       offset: String(offset.value),
       includeInactive: String(includeInactive.value),
     });
-    const data = await api.get<{ items: UserRow[]; total: number }>(
+    const data = await api.get<{ items: UserRow[]; total: number; ssoMode?: 'off' | 'both' | 'sso_only' }>(
       `/api/users?${qs.toString()}`,
     );
     items.value = data.items;
     total.value = data.total;
+    ssoMode.value = data.ssoMode ?? 'off';
   } catch (e) {
     listError.value = apiErrorMessage(e);
   } finally {
@@ -266,7 +273,8 @@ type ConfirmAction =
   | { kind: 'deactivate'; user: UserRow }
   | { kind: 'activate'; user: UserRow }
   | { kind: 'role'; user: UserRow; newRole: 'ADMIN' | 'PUBLISHER' }
-  | { kind: 'devices'; user: UserRow };
+  | { kind: 'devices'; user: UserRow }
+  | { kind: 'unlink'; user: UserRow };
 
 const confirm = ref<ConfirmAction | null>(null);
 const confirmSubmitting = ref(false);
@@ -284,6 +292,10 @@ function askRemoveDevices(u: UserRow): void {
   confirm.value = { kind: 'devices', user: u };
   confirmError.value = null;
 }
+function askUnlink(u: UserRow): void {
+  confirm.value = { kind: 'unlink', user: u };
+  confirmError.value = null;
+}
 function askChangeRole(u: UserRow): void {
   confirm.value = { kind: 'role', user: u, newRole: u.role === 'ADMIN' ? 'PUBLISHER' : 'ADMIN' };
   confirmError.value = null;
@@ -294,6 +306,7 @@ const confirmTitle = computed(() => {
   if (confirm.value.kind === 'deactivate') return `Deactivate ${confirm.value.user.email}?`;
   if (confirm.value.kind === 'activate') return `Reactivate ${confirm.value.user.email}?`;
   if (confirm.value.kind === 'devices') return `Remove ${confirm.value.user.email}'s notification devices?`;
+  if (confirm.value.kind === 'unlink') return `Unlink ${confirm.value.user.email} from the Taxscan CMS?`;
   return `Change ${confirm.value.user.email} to ${confirm.value.newRole}?`;
 });
 const confirmDescription = computed(() => {
@@ -307,6 +320,7 @@ const confirmDescription = computed(() => {
   if (confirm.value.kind === 'devices') {
     return 'Their phones and computers stop getting digest notifications. They still get the emails, and can turn notifications on again from the Digests screen.';
   }
+  if (confirm.value.kind === 'unlink') return unlinkDescription(confirm.value.user.cms);
   return confirm.value.newRole === 'ADMIN'
     ? 'They will gain full admin permissions.'
     : 'They will lose admin permissions and become a regular publisher.';
@@ -319,6 +333,17 @@ async function submitConfirm(): Promise<void> {
   try {
     if (confirm.value.kind === 'devices') {
       await api.del(`/api/users/${confirm.value.user.id}/push-devices`);
+      confirm.value = null;
+      load();
+      return;
+    }
+    if (confirm.value.kind === 'unlink') {
+      try {
+        await api.post(`/api/users/${confirm.value.user.id}/cms-unlink`, {});
+      } catch (e) {
+        // 409 = already unlinked (someone else got there first): the list below is what is true now, so just refresh it.
+        if ((e as ApiError | undefined)?.status !== 409) throw e;
+      }
       confirm.value = null;
       load();
       return;
@@ -376,6 +401,7 @@ onMounted(() => {
             <th>Email</th>
             <th>Role</th>
             <th>Status</th>
+            <th v-if="cmsColumn">CMS</th>
             <th>Last login</th>
             <th>Notifications</th>
             <th>Created</th>
@@ -403,7 +429,18 @@ onMounted(() => {
                 >· must change pw</span
               >
             </td>
-            <td class="muted cell-wide" data-label="Last login">{{ fmtDate(u.lastLoginAt) }}</td>
+            <td v-if="cmsColumn" class="cell-wide" data-label="CMS">
+              <template v-if="cmsCellState(u.cms) === 'cms_inactive'">
+                <span class="status-pill warn">CMS says not active</span>
+              </template>
+              <template v-else-if="cmsCellState(u.cms) === 'linked'">Linked</template>
+              <span v-else class="muted">Not linked</span>
+              <div v-if="u.cms?.linked && u.cms.email" class="muted cms-email">
+                {{ splitAtSign(u.cms.email)[0] }}<wbr />{{ splitAtSign(u.cms.email)[1] }}
+              </div>
+            </td>
+            <!-- With the CMS column on a phone, "CMS" takes two grid columns and "Last login" the third, so the row has no gap. -->
+            <td class="muted" :class="{ 'cell-wide': !cmsColumn }" data-label="Last login">{{ fmtDate(u.lastLoginAt) }}</td>
             <td class="cell-wide" data-label="Notifications">
               <template v-if="u.pushDevices?.count">
                 {{ u.pushDevices.count }} {{ u.pushDevices.count === 1 ? 'device' : 'devices' }}
@@ -422,6 +459,9 @@ onMounted(() => {
               <button v-if="u.pushDevices?.count" class="btn btn-mini" @click="askRemoveDevices(u)">
                 Remove devices
               </button>
+              <button v-if="cmsColumn && u.cms?.linked" class="btn btn-mini" @click="askUnlink(u)">
+                Unlink CMS
+              </button>
               <button
                 v-if="u.isActive"
                 class="btn btn-mini btn-danger"
@@ -433,7 +473,7 @@ onMounted(() => {
             </td>
           </tr>
           <tr v-if="items.length === 0 && !loading">
-            <td colspan="7" class="muted" style="text-align: center; padding: 24px">
+            <td :colspan="cmsColumn ? 8 : 7" class="muted" style="text-align: center; padding: 24px">
               No users to show.
             </td>
           </tr>
@@ -702,7 +742,7 @@ onMounted(() => {
       </div>
     </Teleport>
 
-    <!-- Confirm (deactivate / activate / change role / remove notification devices) modal -->
+    <!-- Confirm (deactivate / activate / change role / remove notification devices / unlink the CMS) modal -->
     <Teleport to="body">
       <div v-if="confirm" class="modal-overlay" @click.self="cancelConfirm">
         <div class="modal-card" role="dialog" aria-labelledby="confirm-title">
@@ -731,6 +771,8 @@ onMounted(() => {
                   ? 'Reactivate'
                   : confirm?.kind === 'devices'
                   ? 'Remove devices'
+                  : confirm?.kind === 'unlink'
+                  ? 'Unlink'
                   : 'Change role'
               }}
             </button>
