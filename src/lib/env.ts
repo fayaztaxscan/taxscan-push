@@ -504,6 +504,28 @@ export function parseTelegramEnv(src: NodeJS.ProcessEnv): { enabled: boolean; co
 }
 
 /**
+ * The daily subscriber snapshot (brief 2026-12-03-subscriber-daily-snapshot). It writes one SubscriberDailySnapshot row per IST day
+ * and needs BOTH of:
+ *   SUBSCRIBER_SNAPSHOT_ENABLED  `true`
+ *   SUBSCRIBER_SNAPSHOT_FROM     a real calendar date, `YYYY-MM-DD`: no day before it is ever written (the switch-on day is the first one)
+ * Anything else leaves it OFF, with no rows and no refusal to start. Pure, so tests can feed it any input. `off` names the variable and
+ * never prints a value; it is what the one boot line shows.
+ */
+export type SubscriberSnapshotConfig = { enabled: boolean; from: string | null; off: string | null };
+export function parseSubscriberSnapshotEnv(src: NodeJS.ProcessEnv): SubscriberSnapshotConfig {
+  if ((src.SUBSCRIBER_SNAPSHOT_ENABLED ?? '').trim() !== 'true') {
+    return { enabled: false, from: null, off: 'SUBSCRIBER_SNAPSHOT_ENABLED is not true' };
+  }
+  const from = (src.SUBSCRIBER_SNAPSHOT_FROM ?? '').trim();
+  const t = Date.parse(`${from}T00:00:00.000Z`);
+  // Round-trips, so 2026-02-30 (which Date would roll into March) and 2026-13-45 (NaN) are both refused.
+  const real = /^\d{4}-\d{2}-\d{2}$/.test(from) && !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === from;
+  if (!from) return { enabled: false, from: null, off: 'SUBSCRIBER_SNAPSHOT_FROM is not set' };
+  if (!real) return { enabled: false, from: null, off: 'SUBSCRIBER_SNAPSHOT_FROM is not a valid YYYY-MM-DD date' };
+  return { enabled: true, from, off: null };
+}
+
+/**
  * The Taxscan Academy LinkedIn page (brief 2026-11-04-linkedin-academy-page). It posts the SAME articles as the Taxscan page, with
  * the Taxscan page's token. It is ACTIVE only when BOTH variables are valid:
  *   LINKEDIN_ACADEMY_ORG_URN    `urn:li:organization:<digits>`
@@ -879,6 +901,9 @@ export const env = {
     // the next night continues from where it stopped.
     maxBatches: nonNegIntEnv('EVENT_RETENTION_MAX_BATCHES', 400),
   },
+  // Daily subscriber snapshot (src/services/subscriberSnapshot.ts, brief 2026-12-03-subscriber-daily-snapshot). Default OFF; needs
+  // SUBSCRIBER_SNAPSHOT_ENABLED=true AND SUBSCRIBER_SNAPSHOT_FROM=YYYY-MM-DD (the deploy day: no earlier day is ever written).
+  subscriberSnapshot: parseSubscriberSnapshotEnv(process.env),
   // Digest retention (src/sweepers/digestRetention.ts, design task 11). Folds EmailEvent
   // rows older than EMAIL_EVENT_RETENTION_DAYS (90) into DigestSend.rolled* and deletes
   // them; nulls DigestSend.html/text older than DIGEST_HTML_RETENTION_DAYS (30).

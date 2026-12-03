@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { prisma } from '../lib/prisma';
 import {
@@ -100,6 +104,24 @@ describe('buildBackup', () => {
     }
   });
 
+  it('carries the daily subscriber snapshots, which cannot be rebuilt (brief 2026-12-03-subscriber-daily-snapshot)', async () => {
+    const portal = `test-backup-snap-${uniq()}`;
+    const row = await prisma.subscriberDailySnapshot.create({
+      data: { portal, day: new Date('2026-12-02T00:00:00.000Z'), active: 3080, gainedRecapture: 4, lost: 2, takenAt: new Date('2026-12-02T18:35:00Z') },
+    });
+    try {
+      const { body, result } = await buildBackup();
+      const { header, rows } = parse(body);
+      expect(header.tables).toContain('SubscriberDailySnapshot');
+      expect(header.version).toBe(2); // no bump: the restore reads rows by _table, so a file without these lines still restores
+      const mine = rows.find((r) => r._table === 'SubscriberDailySnapshot' && r.id === row.id);
+      expect(mine).toMatchObject({ portal, day: '2026-12-02T00:00:00.000Z', active: 3080, gainedRecapture: 4, lost: 2 });
+      expect(result.tables.SubscriberDailySnapshot).toBeGreaterThan(0);
+    } finally {
+      await prisma.subscriberDailySnapshot.delete({ where: { id: row.id } });
+    }
+  });
+
   it('never contains the VAPID private key — the file must be inert without it', async () => {
     const { body } = await buildBackup();
     const text = body.toString('utf8');
@@ -191,4 +213,73 @@ describe('pruneOldBackups', () => {
   it('is a no-op when retention is disabled', async () => {
     await expect(pruneOldBackups(cfg, 'taxscan-push', 0, now)).resolves.toBe(0);
   });
+});
+
+/**
+ * The restore script, actually run (it had no automated test before): `scripts/restore-backup.ts` against the test database.
+ * Acceptance 6 of brief 2026-12-03-subscriber-daily-snapshot: a v2 file WITHOUT the new table still restores, a file WITH it
+ * restores it, and a row the nightly job already wrote in the rebuilt database (same portal + day, another id) is updated, not a collision.
+ */
+describe('restore-backup script', () => {
+  const portal = `test-restore-${uniq()}`;
+  let dir: string;
+  const header = (tables: string[]) =>
+    JSON.stringify({ _format: 'taxscan-push-backup', version: 2, generatedAt: '2026-12-03T06:55:00.000Z', tables });
+  const V2_TABLES = ['Subscriber', 'User', 'ReportRecipient', 'Campaign', 'FeedItem', 'EventRollup', 'EmailSuppression'];
+  const restore = (file: string) =>
+    execFileSync('node_modules/.bin/ts-node', ['--transpile-only', 'scripts/restore-backup.ts', '--file', file, '--yes'], {
+      encoding: 'utf8',
+      env: { ...process.env },
+      timeout: 55_000,
+    });
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'restore-snap-'));
+  });
+  afterAll(async () => {
+    rmSync(dir, { recursive: true, force: true });
+    await prisma.subscriber.deleteMany({ where: { portal } });
+    await prisma.subscriberDailySnapshot.deleteMany({ where: { portal } });
+  });
+
+  it('a v2 file from before the snapshot table (no such lines) still restores', async () => {
+    const file = join(dir, 'v2-without.ndjson');
+    const endpoint = `https://push.example/restore-${uniq()}`;
+    writeFileSync(
+      file,
+      [
+        header(V2_TABLES),
+        JSON.stringify({ _table: 'Subscriber', id: `sub-${uniq()}`, portal, endpoint, p256dh: 'p', auth: 'a', topics: ['all'], userAgent: null, status: 'ACTIVE', createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-01T00:00:00.000Z' }),
+      ].join('\n') + '\n',
+    );
+    const out = restore(file);
+    expect(out).toContain('Done.');
+    expect(out).not.toContain('skipped');
+    expect(await prisma.subscriber.count({ where: { endpoint } })).toBe(1);
+    expect(await prisma.subscriberDailySnapshot.count({ where: { portal } })).toBe(0);
+  }, 60_000);
+
+  it('restores the snapshot rows, again on a re-run, and over a row the nightly job already wrote (same portal + day, another id)', async () => {
+    const file = join(dir, 'with-snapshots.ndjson');
+    const snap = (day: string, id: string, active: number) => ({
+      _table: 'SubscriberDailySnapshot', id, portal, day: `${day}T00:00:00.000Z`, active, gainedRecapture: 3, gainedSoftPrompt: 2, gainedRotation: 1, gainedOther: 4,
+      lost: 5, unsubscribed: 1, takenAt: `${day}T18:35:00.000Z`, createdAt: `${day}T18:35:00.000Z`,
+    });
+    writeFileSync(file, [header([...V2_TABLES, 'SubscriberDailySnapshot']), JSON.stringify(snap('2026-12-01', `snap-a-${uniq()}`, 3000)), JSON.stringify(snap('2026-12-02', `snap-b-${uniq()}`, 3080))].join('\n') + '\n');
+    // the rebuilt database already has 12-02, written by the nightly job under its own id, with no `active`
+    await prisma.subscriberDailySnapshot.create({ data: { portal, day: new Date('2026-12-02T00:00:00.000Z'), active: null, takenAt: new Date('2026-12-03T10:00:00Z') } });
+
+    const out = restore(file);
+    expect(out).toContain('SubscriberDailySnapshot');
+    expect(out).toContain('Done.');
+    expect(out).not.toContain('skipped');
+    const rows = await prisma.subscriberDailySnapshot.findMany({ where: { portal }, orderBy: { day: 'asc' } });
+    expect(rows.map((r) => [r.day.toISOString().slice(0, 10), r.active, r.gainedRecapture, r.lost])).toEqual([
+      ['2026-12-01', 3000, 3, 5],
+      ['2026-12-02', 3080, 3, 5], // the backup's exact active replaced the live row's null
+    ]);
+
+    restore(file); // idempotent
+    expect(await prisma.subscriberDailySnapshot.count({ where: { portal } })).toBe(2);
+  }, 120_000);
 });
