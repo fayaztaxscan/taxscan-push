@@ -18,6 +18,7 @@ import { customReportWindow, getReport, reportWindow } from '../services/reports
 import { getReadsReport } from '../services/readsReport';
 import { readsEnabled, readsSourceNote } from '../services/reads';
 import { customSurfacesWindow, getSurfacesReport } from '../services/surfacesReport';
+import { getAudienceReport, rangePeriods } from '../services/audienceReport';
 import {
   getSurfacesBackfillRun,
   startSurfacesBackfill,
@@ -822,6 +823,42 @@ export function createApiRouter(
         });
       }
       return res.json({ ready: true, generatedAt: new Date().toISOString(), ...payload });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // The "Audience" report: is the push audience growing or shrinking, and why (brief 2026-12-03-reports-audience). Active subscribers,
+  // gained vs lost, prompt grants per day and a period-by-period table. `?mode=weeks|months` (default weeks) or `?from&to` (a custom
+  // span of up to 400 days, compared with the equally long span before it; validated like the Surfaces tab). Read-only, cached 60 s,
+  // never calls an outside service. The client must use the payload's `compare`, never infer it from the column order.
+  router.get('/reports/audience', requireBearerOrUser(), async (req, res, next) => {
+    try {
+      const portal = env.rss.portal;
+      let payload;
+      if (req.query.from !== undefined || req.query.to !== undefined) {
+        const from = String(req.query.from ?? '');
+        const to = String(req.query.to ?? '');
+        try {
+          rangePeriods(from, to);
+        } catch (e) {
+          return res.status(400).json({
+            error: 'bad_range',
+            message: e instanceof Error ? e.message : 'Invalid date range.',
+          });
+        }
+        payload = await getAudienceReport({ portal, range: { from, to } });
+      } else {
+        const mode = req.query.mode;
+        if (mode !== undefined && mode !== 'weeks' && mode !== 'months') {
+          return res.status(400).json({ error: 'bad_mode', message: 'mode must be weeks or months.' });
+        }
+        payload = await getAudienceReport({ portal, mode: mode === 'months' ? 'months' : 'weeks' });
+      }
+      if (payload.dataFrom === null) {
+        return res.json({ ready: false, message: "Audience figures aren't ready yet." });
+      }
+      return res.json({ ready: true, ...payload });
     } catch (err) {
       return next(err);
     }

@@ -105,7 +105,7 @@
   </div>
   <div class="cover-meta">
     Admin URL: <strong>https://push.taxscan.in/admin/</strong> &nbsp;·&nbsp; Audience: editors &amp; administrators
-    &nbsp;·&nbsp; Version 2.45 &nbsp;·&nbsp; Updated 3 December 2026
+    &nbsp;·&nbsp; Version 2.46 &nbsp;·&nbsp; Updated 3 December 2026
   </div>
 </div>
 
@@ -121,7 +121,7 @@
   <li><span class="n">5</span> Today — the first screen you see</li>
   <li><span class="n">6</span> The Review queue — your main task</li>
   <li><span class="n">7</span> Sending a notification yourself (Compose)</li>
-  <li><span class="n">8</span> The other screens — Campaigns, Reports, Reads &amp; Surfaces</li>
+  <li><span class="n">8</span> The other screens — Campaigns, Reports, Reads, Surfaces &amp; Audience</li>
   <li><span class="n">9</span> The email digest — the Digests screen</li>
   <li><span class="n">10</span> Digest ads and templates</li>
   <li><span class="n">11</span> The WhatsApp channel</li>
@@ -276,8 +276,8 @@ administrators only: publishers can't fix them, so they don't see them.</p>
 </ul>
 <div class="box info"><span class="box-t">Where did the Dashboard's numbers go?</span>
   Today holds no lifetime totals or trends. Each campaign's reach, clicks and click rate are on <strong>Campaigns</strong>;
-  coverage, reads and Google surfaces are on <strong>Reports</strong>. Subscriber trends are moving to a new Audience view
-  on Reports.</div>
+  coverage, reads and Google surfaces are on <strong>Reports</strong>. Subscriber trends — how many people we have, who
+  joined and who left — are on the <strong>Audience</strong> tab of Reports.</div>
 
 <p><strong>Second chance for the on-site prompt.</strong> Some readers tap <em>Turn on alerts</em> on our card but then
 close or ignore the browser's own question, so nothing is switched on. When this setting is on, such a reader is asked
@@ -468,7 +468,7 @@ notification will look before sending it to anyone.</p>
     <tr><td><strong>LinkedIn</strong></td><td>Whether each pushed article reached the Taxscan LinkedIn page, with Retry and Skip for a failed post. See section 12.</td></tr>
     <tr><td><strong>Facebook</strong></td><td>Whether each pushed article reached the Taxscan Facebook page (and the Shopscan and Academy pages, when they are in use), with Retry and Skip for a failed post, and (administrators) Check connection and Resume. See section 13.</td></tr>
     <tr><td><strong>Telegram</strong></td><td>Whether each push reached the Taxscan Telegram channel, with Retry and Skip for a failed post, and (administrators) Check connection and Resume. See section 14.</td></tr>
-    <tr><td><strong>Reports</strong></td><td>The <strong>coverage report</strong> (what we published, by category and by court), the <strong>Reads report</strong> (what readers actually opened) and the <strong>Surfaces report</strong> (what Google picked up in Discover, in Search's News tab and in Google News). See below.</td></tr>
+    <tr><td><strong>Reports</strong></td><td>The <strong>coverage report</strong> (what we published, by category and by court), the <strong>Reads report</strong> (what readers actually opened) the <strong>Surfaces report</strong> (what Google picked up in Discover, in Search's News tab and in Google News) and the <strong>Audience report</strong> (how many people receive our notifications, and how that number moves). See below.</td></tr>
     <tr><td><strong>Digests</strong></td><td>The daily email digest: preview, approve, hold or send it, and its last 14 days. See section 9. <span class="muted">Ads and Templates (open to everyone signed in) are in section 10.</span></td></tr>
     <tr><td><strong>Activity</strong> <span class="muted">(Admins only)</span></td><td>A record of who did what and when (logins, sends, approvals, user changes). Useful for accountability and tracing "who sent that?".</td></tr>
     <tr><td><strong>Users</strong> <span class="muted">(Admins only)</span></td><td>Add teammates by email invite or with a temporary password, change their role, or deactivate them. New members get a link to set their own password.</td></tr>
@@ -524,7 +524,7 @@ and a push that is sent again shows the mark of <strong>its own</strong> post, n
 — with the count in each cell shaded red (none) to green (plenty), plus a
 summary line (total articles, change vs the previous period, and where coverage was missing). It answers
 "<em>did we publish enough, across enough of the map?</em>"</p>
-<p>Five tabs across the top:</p>
+<p>Six tabs across the top:</p>
 <table>
   <thead><tr><th style="width:16%">Tab</th><th>What it shows</th></tr></thead>
   <tbody>
@@ -535,6 +535,7 @@ summary line (total articles, change vs the previous period, and where coverage 
         want a so-far-this-week look.</td></tr>
     <tr><td><strong>Reads</strong></td><td>What readers actually opened, rather than what we published. See below.</td></tr>
     <tr><td><strong>Surfaces</strong></td><td>What <strong>Google Discover</strong>, <strong>Google Search · News</strong> and <strong>Google News</strong> picked up — the clicks Google sent from each. See below.</td></tr>
+    <tr><td><strong>Audience</strong></td><td>How many people receive our notifications, who joined, who left, and how many said yes to our prompt each day. See below.</td></tr>
   </tbody>
 </table>
 <ul>
@@ -549,7 +550,7 @@ summary line (total articles, change vs the previous period, and where coverage 
       <strong>"How it was read"</strong> section: reads by category and the ten most-read articles of the period.</li>
   <li><strong>Email me a test</strong> sends the current report to your own inbox so you can see how it looks.
       <span class="muted">Test emails always send the standing Weekly/Monthly report, so the button is off on the
-      Custom, Reads and Surfaces tabs.</span></li>
+      Custom, Reads, Surfaces and Audience tabs.</span></li>
 </ul>
 <div class="box info"><span class="box-t">Who gets the report email (Admins)</span>
   Everyone with a login receives it. To include other internal colleagues who don't need a login, add their email
@@ -647,6 +648,71 @@ can ask "how did the Budget fortnight compare with the fortnight before". Ranges
   Discover concentrates hard: a handful of stories usually account for most of the clicks. So the useful question
   isn't "how do we lift the average" — it's <strong>what did those few have in common</strong>. Look at the
   most-picked-up list and check whether that kind of story is something you're publishing often, or by accident.</div>
+<h3>The Audience tab — how many people receive our notifications</h3>
+<p>This tab answers one question: <strong>is our notification audience growing or shrinking, and why?</strong>
+It counts people (browsers that said yes to notifications), not articles and not clicks. Anyone with a login can
+open it. Choose <strong>Weeks</strong> (Monday to Sunday, the last twelve), <strong>Months</strong> (calendar
+months) or <strong>Custom&hellip;</strong> — pick a <em>From</em> and <em>To</em> date (up to 400 days) and press
+<strong>Apply</strong>; the screen then sets that period beside <em>the same number of days immediately before
+it</em>. All days are Indian time, and the figures run <strong>up to yesterday</strong>: today is not counted until
+the night count runs.</p>
+<p>From the top down:</p>
+<ul>
+  <li><strong>The headline</strong> — the big number is the <strong>active subscribers at the end of the last complete
+      week (or month)</strong>, with the day it stands at underneath. Beside it: how much that moved against the
+      period before (<strong>&#9650; 46 vs previous week</strong>), how much it has moved <strong>since</strong> the
+      first week on screen, and <strong>Gained</strong> and <strong>Lost</strong> for the period. Green is good, red is
+      bad.</li>
+  <li><strong>Active subscribers</strong> — the line over time. Its scale <strong>does not start at zero</strong> (the
+      chart says where it starts), so a small change is easy to see; do not read its height as a proportion.</li>
+  <li><strong>Gained and lost</strong> — one chart, one scale. <strong>Gains go up</strong>, coloured by where they
+      came from; <strong>losses go down</strong>; the dark dot in each column is the <strong>net</strong> (gained
+      minus lost).</li>
+  <li><strong>Prompt grants per day</strong> — how many people pressed <em>Allow</em> after our own prompt, day by
+      day, with a line for the average of each version of the prompt and a marker where each version started. The grey
+      hatched stretch is <strong>&ldquo;not measured&rdquo;</strong>: the prompt was not being counted step by step
+      before 15 October.</li>
+  <li><strong>The table</strong> — the same figures with their exact numbers, one column per week or month, a small
+      trend line before the numbers and a <strong>&Delta;</strong> column at the end. The shaded column is the one the
+      headline and the &Delta; use.</li>
+</ul>
+<table>
+  <thead><tr><th style="width:26%">Name on screen</th><th>What it means</th></tr></thead>
+  <tbody>
+    <tr><td><strong>New people (prompt)</strong></td><td>Someone who saw our prompt on the site and pressed Allow.</td></tr>
+    <tr><td><strong>Returning browsers</strong></td><td>A browser that had already said yes to the site's earlier notifications and was signed up again here without being asked.</td></tr>
+    <tr><td><strong>Address renewed</strong></td><td>A browser that was already ours and was given a new push address by the browser. It is the same person, counted again.</td></tr>
+    <tr><td><strong>Other</strong></td><td>Anything that is none of the above.</td></tr>
+    <tr><td><strong>Unsubscribed</strong></td><td>The person unsubscribed through the site itself. This is the only kind of leaving we are told about directly.</td></tr>
+    <tr><td><strong>Dropped by the browser</strong></td><td>The browser's push service told us, the next time we sent, that the address no longer works — for example the person cleared their browser data, blocked notifications in the browser's settings, or changed device — so we stopped sending to it. <strong>Lost = Unsubscribed + Dropped by the browser.</strong></td></tr>
+  </tbody>
+</table>
+<div class="box info"><span class="box-t">Why Gained and Lost both look big — read this once</span>
+  When a browser is given a new push address, the new one counts as <strong>Gained</strong> and the old one counts as
+  <strong>Lost</strong> a few days later, when it is dropped. It is the same person in both, so the two cancel in
+  the net. That is why the headline is the <strong>active count and how it moved</strong>, not Gained on its own — a
+  big Gained week is not by itself good news, and a big Lost week is not by itself bad news. Look at the dot (the
+  net) and the active line.</div>
+<div class="box info"><span class="box-t">Hatched columns are estimates</span>
+  From the day the nightly count started, every day is counted exactly, once a night. Before that, the screen
+  <strong>rebuilds</strong> each day from sign-up and expiry history, which is close but not exact — for example, when
+  an address stops working we only know when it was <em>last updated</em>, so a loss can land a day or so away from
+  the day the person really left. Estimated columns are drawn <strong>hatched and dashed</strong> and carry an
+  <em>estimate</em> label; the chart says <em>exact from</em> and the day it starts. A week that is part estimate,
+  part exact is marked as such. The headline shows an <em>estimate</em> badge when the week it describes is one.</div>
+<div class="box tip"><span class="box-t">&ldquo;&mdash;&rdquo; is not zero</span>
+  A dash means <strong>no figure for that period</strong> — for example a night count that did not finish, or a week
+  that has not started. A <strong>0</strong> means it was counted and nothing happened. The newest column is marked
+  with an asterisk (<strong>part week</strong> or <strong>part month</strong>) and, like the other tabs, the
+  headline and the &Delta; always compare the last <strong>complete</strong> period, never the part-period (on
+  <strong>Custom</strong>, the period you chose against the one before it).</div>
+<p><strong>Notifications sent, Click rate and Delivery</strong> at the foot of the table are the figures from the
+Campaigns screen for the notifications pushed in that week or month, so you can set audience movement beside what we
+sent. <strong>Share it:</strong> <em>Download image</em> or <em>Copy image</em> (on a phone, <em>Share image</em>)
+makes a summary card: the active number, its movement, <strong>Gained</strong> and <strong>Lost</strong>, where this
+period's gains came from — <strong>all four sources, always in the same order with New people (prompt) first</strong>,
+a source with none showing 0 — and the net change over the last few periods.</p>
+
 <h3>If the Reports screen shows an amber notice</h3>
 <p>The weekly and monthly coverage reports are also emailed automatically. If one of those scheduled emails fails to
 send, an <strong>amber notice</strong> appears at the top of Reports saying so — for example <em>&ldquo;The weekly
@@ -1361,6 +1427,13 @@ quality of the desk's work. That makes it a conversation to have with whoever lo
 performance, and the Surfaces tab is the evidence to bring: it shows when the change started and which categories
 and benches it hit hardest.</p>
 
+<h3>On the Audience tab, why is &ldquo;Dropped by the browser&rdquo; so much bigger than &ldquo;Unsubscribed&rdquo;?</h3>
+<p>Because almost nobody presses an unsubscribe button. Most people who stop getting notifications never told us:
+they cleared their browser data, changed phone, or the browser retired the address by itself, and the push service
+then reported it as dead the next time we sent. Those are counted as <strong>Dropped by the browser</strong>. A
+single big day (a red spike) is usually the push service retiring a batch of old addresses at once, not people
+leaving that day. Use the <strong>active</strong> line to see whether the audience really shrank.</p>
+
 <h3>Can I look at one particular stretch of time?</h3>
 <p>Yes — <strong>Pick a date range</strong> above the report. Choose any <em>From</em> and <em>To</em> (up to 400
 days) and the grid switches to that single period alongside the <em>same length of time immediately before it</em>,
@@ -1398,7 +1471,7 @@ waiting for its ads: it is built when you press <em>Retry now</em>, with the ads
   strategy — reach out to your administrator.</div>
 
 <p class="muted" style="margin-top:26px; text-align:center; border-top:1px solid #e2e8f0; padding-top:12px">
-  Taxscan Push · Admin User Guide · Version 2.45 · Updated 3 December 2026
+  Taxscan Push · Admin User Guide · Version 2.46 · Updated 3 December 2026
 </p>
 </section>
 
