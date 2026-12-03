@@ -105,7 +105,7 @@
   </div>
   <div class="cover-meta">
     Admin URL: <strong>https://push.taxscan.in/admin/</strong> &nbsp;·&nbsp; Audience: editors &amp; administrators
-    &nbsp;·&nbsp; Version 2.46 &nbsp;·&nbsp; Updated 3 December 2026
+    &nbsp;·&nbsp; Version 2.47 &nbsp;·&nbsp; Updated 3 December 2026
   </div>
 </div>
 
@@ -128,8 +128,9 @@
   <li><span class="n">12</span> The LinkedIn page</li>
   <li><span class="n">13</span> The Facebook page</li>
   <li><span class="n">14</span> The Telegram channel</li>
-  <li><span class="n">15</span> Quick reference card</li>
-  <li><span class="n">16</span> Frequently asked questions</li>
+  <li><span class="n">15</span> Signing in with your Taxscan CMS account</li>
+  <li><span class="n">16</span> Quick reference card</li>
+  <li><span class="n">17</span> Frequently asked questions</li>
 </ol>
 </section>
 
@@ -175,11 +176,15 @@ you want to. This guide shows you how.</p>
   of the section you are in: <strong>Push</strong> (Compose, Review, Queue, Campaigns); <strong>Social</strong> (WhatsApp, LinkedIn, Facebook and
   Telegram &mdash; each tab appears only when that channel is switched on, and the whole section is hidden when none is);
   <strong>Email</strong> (Digests, Ads, Templates). Today and Reports have no tabs. On the right, <strong>Account ▾</strong> holds your
-  email and role, <strong>Guide</strong>, <strong>Change password</strong> and <strong>Log out</strong>; administrators also see
+  email and role, <strong>Guide</strong>, <strong>Change password</strong> and <strong>Log out</strong> (plus <strong>CMS sign-in</strong> once your
+  administrator has switched on signing in with the Taxscan CMS &mdash; section 15); administrators also see
   <strong>Admin ▾</strong> (Users, Activity). Click one to open it, press <em>Esc</em> to close it. The section you are in is highlighted, and
   so is its tab. On a phone the tabs of your section stay under the top bar, and the ☰ button lists the sections, then Admin and Account.</div>
 <div class="box tip"><span class="box-t">Tip — changing your password</span>
   You can change your password any time: open <strong>Account ▾</strong> in the top menu and choose <strong>Change password</strong>.</div>
+<div class="box info"><span class="box-t">Signing in with your Taxscan CMS account</span>
+  Your administrator can also let you sign in with the same account you use for the Taxscan CMS &mdash; no new password. Until they
+  switch it on you will not see it, and signing in with your email and password works exactly as described above. See section 15.</div>
 <div class="box warn"><span class="box-t">Keep your login private</span>
   Every action you take (sending, approving, rejecting) is recorded against your name in the
   <strong>Activity</strong> log (which administrators can read). Don't share your account.</div>
@@ -471,8 +476,9 @@ notification will look before sending it to anyone.</p>
     <tr><td><strong>Reports</strong></td><td>The <strong>coverage report</strong> (what we published, by category and by court), the <strong>Reads report</strong> (what readers actually opened) the <strong>Surfaces report</strong> (what Google picked up in Discover, in Search's News tab and in Google News) and the <strong>Audience report</strong> (how many people receive our notifications, and how that number moves). See below.</td></tr>
     <tr><td><strong>Digests</strong></td><td>The daily email digest: preview, approve, hold or send it, and its last 14 days. See section 9. <span class="muted">Ads and Templates (open to everyone signed in) are in section 10.</span></td></tr>
     <tr><td><strong>Activity</strong> <span class="muted">(Admins only)</span></td><td>A record of who did what and when (logins, sends, approvals, user changes). Useful for accountability and tracing "who sent that?".</td></tr>
-    <tr><td><strong>Users</strong> <span class="muted">(Admins only)</span></td><td>Add teammates by email invite or with a temporary password, change their role, or deactivate them. New members get a link to set their own password.</td></tr>
+    <tr><td><strong>Users</strong> <span class="muted">(Admins only)</span></td><td>Add teammates by email invite or with a temporary password, change their role, or deactivate them. New members get a link to set their own password. When signing in with the Taxscan CMS is switched on, a <strong>CMS</strong> column also shows who has linked their CMS account, with an <em>Unlink CMS</em> button (section 15).</td></tr>
     <tr><td><strong>Change password</strong></td><td>Update your own password at any time.</td></tr>
+    <tr><td><strong>CMS sign-in</strong> <span class="muted">(only when switched on)</span></td><td>In <strong>Account ▾</strong>. Link your Taxscan CMS account to Push so you can sign in with it, and see which CMS account is linked. See section 15.</td></tr>
   </tbody>
 </table>
 <div class="box info"><span class="box-t">Adding a teammate (Admins)</span>
@@ -1312,7 +1318,63 @@ Telegram refuses the picture, the post goes out once more <strong>as text</stron
 
 <!-- 15 -->
 <section class="page-break">
-<h2>15 &nbsp;Quick reference card</h2>
+<h2>15 &nbsp;Signing in with your Taxscan CMS account</h2>
+<div class="box info"><span class="box-t">Only once your administrator has switched it on</span>
+  This is an extra way to sign in and it stays off until an administrator turns it on. Until then you will not see anything described
+  here: you keep signing in with your email and password (section 2). At first the password keeps working too; the administrator may
+  later turn password sign-in off, and then the CMS is the only way in.</div>
+
+<h3>What it is</h3>
+<p>Instead of a separate Push password, you can sign in with the account you already use for the Taxscan CMS &mdash; the <strong>same email,
+the same password and the six-digit code</strong> from your authenticator app. There is nothing new to remember. Push never sees your CMS
+password: the CMS checks it and only tells Push who you are. Your <strong>role</strong> (Publisher or Administrator) stays what the
+administrator set on the Users screen; the CMS does not change it.</p>
+
+<h3>Link your CMS account (once)</h3>
+<div class="step"><b>1.</b> Sign in to Push the usual way, with your email and password.</div>
+<div class="step"><b>2.</b> Open <strong>Account ▾</strong> in the top menu and choose <strong>CMS sign-in</strong> (on a phone: ☰, then <strong>Account</strong>).</div>
+<div class="step"><b>3.</b> Press <strong>Link my CMS account</strong>. You are taken to the CMS: sign in there with your password and six-digit code.</div>
+<div class="step"><b>4.</b> You come back to Push, and the page says <em>Linked to your CMS account</em> with the CMS email address. Done.</div>
+<p>From then on, the login page has a <strong>Sign in with Taxscan CMS</strong> button above the email and password boxes. Press it to sign in.</p>
+<div class="box warn"><span class="box-t">Linked means linked to you, by hand</span>
+  Push never links an account because two email addresses look alike: you link it yourself, once, while signed in. If you linked the wrong
+  CMS account, ask an administrator to unlink it.</div>
+
+<h3>Accepting an invitation with the CMS</h3>
+<p>The invitation page shows <strong>Accept with Taxscan CMS</strong> above the usual password boxes. It must be the CMS account that uses
+<strong>the same email address the invitation was sent to</strong> &mdash; and that address must be verified in the CMS. Then your Push account is created, linked and
+you are signed in. If your administrator has turned password sign-in off, this is the only choice on the page.</p>
+
+<h3>What an administrator sees on the Users screen</h3>
+<p>A <strong>CMS</strong> column, one of three things per person:</p>
+<table class="compact">
+  <thead><tr><th style="width:26%">Shows</th><th>It means</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Linked</strong> <span class="muted">(with the CMS email under it)</span></td><td>This person has linked a CMS account and can sign in with it. The email is what the CMS last told Push.</td></tr>
+    <tr><td><strong>Not linked</strong></td><td>They sign in with their password, and can link from <strong>Account ▾ → CMS sign-in</strong> whenever they like.</td></tr>
+    <tr><td><strong>CMS says not active</strong> <span class="muted">(amber)</span></td><td>They are linked, but the CMS has told Push this person is no longer active (see below). Needs an administrator.</td></tr>
+  </tbody>
+</table>
+<p>A linked row has an <strong>Unlink CMS</strong> button (it asks you to confirm). It only removes the link, so that person can sign in with the CMS again
+<strong>only after linking again</strong>. If the row said <em>CMS says not active</em>, it also gives them back their <strong>password sign-in</strong>.</p>
+
+<h3>When someone leaves, or is deactivated in the CMS</h3>
+<p>About every <strong>10 minutes</strong> Push asks the CMS whether the people who are linked and signed in are still active. If the CMS says a person is no
+longer active, that person is <strong>signed out of Push within about 10 minutes</strong> &mdash; on every device &mdash; and <strong>cannot use their Push password either</strong>:
+the login page tells them <em>The Taxscan CMS says this person is no longer active. Ask an administrator.</em> An administrator can give the password back by pressing <strong>Unlink CMS</strong> on
+the Users screen. (If the CMS makes the person active again, signing in with the CMS button clears it too.) Anyone who should really have no access any more
+should also be <strong>deactivated</strong> on the Users screen.</p>
+<p>If the CMS cannot be reached when Push asks, <strong>nobody is signed out</strong>: Push changes nothing and asks again a few minutes later.</p>
+
+<h3>Logging out</h3>
+<p>If you signed in with the CMS button, <strong>Log out</strong> ends your Push session <em>and</em> ends the CMS's session for Push: you are taken to the CMS for a moment and
+land back on the Push login page. It does <strong>not</strong> sign you out of the CMS admin panel or the Desk &mdash; log out of those yourself when you are finished.
+If you signed in with your password, Log out works as it always did.</p>
+</section>
+
+<!-- 16 -->
+<section class="page-break">
+<h2>16 &nbsp;Quick reference card</h2>
 
 <h3>Daily checklist</h3>
 <ul>
@@ -1354,13 +1416,14 @@ Telegram refuses the picture, the post goes out once more <strong>as text</stron
           the site's search performance and bring the Surfaces tab as evidence.</td></tr>
     <tr><td>An amber notice on <strong>Digests</strong></td><td>Section 9 lists each one. Waiting for approval: <strong>Approve</strong> or <strong>Hold</strong> before 17:00. An ad slot can't be filled: <strong>Ads</strong>, then <strong>Retry now</strong>.</td></tr>
     <tr><td>High Reads but low Clicked</td><td>The article works; the push headline undersold it. Sharpen the wording next time.</td></tr>
+    <tr><td>The login page says your <strong>CMS account isn't linked</strong></td><td>Sign in with your password, then <strong>Account ▾ → CMS sign-in → Link my CMS account</strong> (section 15).</td></tr>
   </tbody>
 </table>
 </section>
 
-<!-- 15 -->
+<!-- 17 -->
 <section class="page-break">
-<h2>16 &nbsp;Frequently asked questions</h2>
+<h2>17 &nbsp;Frequently asked questions</h2>
 
 <h3>Why didn't my article go out immediately?</h3>
 <p>To protect readers, the system sends about one notification every 45 minutes. Your article is in the queue and
@@ -1463,6 +1526,21 @@ thing the system can't see is a campaign copied or re-sent by hand inside Mailer
 <p>Because the email is frozen at the 06:30 build. Changes show from the next build. The exception is a version still
 waiting for its ads: it is built when you press <em>Retry now</em>, with the ads as they are then.</p>
 
+<h3>It says my CMS account isn't linked.</h3>
+<p>You signed in at the CMS, but no Push person is linked to that CMS account yet. Sign in to Push with your email and password, open
+<strong>Account ▾ → CMS sign-in</strong> and press <strong>Link my CMS account</strong> (section 15). If password sign-in has been turned off, ask an
+administrator for an invitation and accept it with the CMS, using the CMS account that has the same email address as the invitation.</p>
+
+<h3>It says the CMS is not available right now.</h3>
+<p>Push could not reach the CMS, or the CMS did not give a proper answer. Your account is fine and nothing was changed. Wait a few minutes and press the
+button again. While password sign-in is still on you can use the email and password boxes meanwhile. If it keeps happening, tell an administrator.</p>
+
+<h3>I was signed out within a few minutes.</h3>
+<p>If you sign in with the CMS, Push checks with the CMS about every 10 minutes that your account is still active. If the CMS says it is not (for example,
+the account was deactivated there), Push signs you out, and your Push password is closed too until an administrator presses <strong>Unlink CMS</strong> on
+the Users screen (section 15). The login page then says <em>The Taxscan CMS says this person is no longer active. Ask an administrator.</em> A
+brief CMS outage does <strong>not</strong> do this &mdash; if Push cannot get an answer it signs nobody out.</p>
+
 <h3>How often should I check in?</h3>
 <p>Once a day is plenty: a look at Today and clearing the Review queue. The system handles the rest.</p>
 
@@ -1471,7 +1549,7 @@ waiting for its ads: it is built when you press <em>Retry now</em>, with the ads
   strategy — reach out to your administrator.</div>
 
 <p class="muted" style="margin-top:26px; text-align:center; border-top:1px solid #e2e8f0; padding-top:12px">
-  Taxscan Push · Admin User Guide · Version 2.46 · Updated 3 December 2026
+  Taxscan Push · Admin User Guide · Version 2.47 · Updated 3 December 2026
 </p>
 </section>
 

@@ -12,7 +12,7 @@
  */
 
 import { createHash, randomBytes } from 'crypto';
-import type { User, UserSession } from '@prisma/client';
+import type { SessionVia, User, UserSession } from '@prisma/client';
 import { prisma } from './prisma';
 
 export const SESSION_TTL_HOURS = 24 * 7; // 7 days (sliding)
@@ -26,7 +26,7 @@ function hashToken(token: string): string {
 
 export async function createSession(
   userId: string,
-  opts: { userAgent?: string | null; ipAddress?: string | null } = {},
+  opts: { userAgent?: string | null; ipAddress?: string | null; via?: SessionVia } = {},
   now: Date = new Date(),
 ): Promise<{ token: string; expiresAt: Date }> {
   const token = randomBytes(32).toString('base64url');
@@ -39,6 +39,8 @@ export async function createSession(
       expiresAt,
       userAgent: opts.userAgent ?? null,
       ipAddress: opts.ipAddress ?? null,
+      // How it was opened (password form or "Sign in with Taxscan CMS"); the column defaults to password.
+      via: opts.via ?? 'password',
     },
   });
   return { token, expiresAt };

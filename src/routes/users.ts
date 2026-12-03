@@ -77,6 +77,17 @@ function publicUserShape(u: User) {
   };
 }
 
+/** The CMS link of a user, for ADMIN eyes only: never the `sub`, never a token. `active` = what the 10-minute check last said (null = never checked). */
+function cmsLinkShape(u: User) {
+  return {
+    linked: u.cmsSub !== null,
+    email: u.cmsEmail,
+    linkedAt: u.cmsLinkedAt,
+    active: u.cmsActive,
+    checkedAt: u.cmsCheckedAt,
+  };
+}
+
 /**
  * Returns true if the proposed change would leave zero active admins.
  * `targetId` is the row being changed; `newRole` / `newIsActive` reflect
@@ -292,8 +303,11 @@ export function createUsersRouter(
         items: items.map((u) => ({
           ...publicUserShape(u),
           pushDevices: devices.get(u.id) ?? { count: 0, lastSuccessAt: null },
+          cms: cmsLinkShape(u),
         })),
         total,
+        // The Users screen shows its CMS column only while "Sign in with Taxscan CMS" is on.
+        ssoMode: env.sso.mode,
       });
     } catch (err) {
       return next(err);
@@ -461,6 +475,32 @@ export function createUsersRouter(
       }
 
       return res.json({ user: publicUserShape(updated) });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // "Sign in with Taxscan CMS": an ADMIN unlinks a person's CMS account (a wrong link, or a person the CMS says is no longer active and who needs
+  // the password door back). Clears all six link fields; the user's sessions are left alone. 404 while the feature is off.
+  router.post('/:id/cms-unlink', requireUser(['ADMIN']), async (req, res, next) => {
+    try {
+      if (env.sso.mode === 'off') return res.status(404).json({ error: 'not_found' });
+      const target = await prisma.user.findUnique({ where: { id: req.params.id } });
+      if (!target) return res.status(404).json({ error: 'not_found' });
+      if (target.cmsSub === null) return res.status(409).json({ error: 'not_linked' });
+      const updated = await prisma.user.update({
+        where: { id: target.id },
+        data: { cmsIss: null, cmsSub: null, cmsEmail: null, cmsLinkedAt: null, cmsActive: null, cmsCheckedAt: null },
+      });
+      await recordAudit({
+        userId: req.user!.id,
+        action: 'SSO_UNLINKED',
+        resourceType: 'user',
+        resourceId: target.id,
+        metadata: { targetUserId: target.id },
+        ipAddress: requestClientIp(req),
+      });
+      return res.json({ user: { ...publicUserShape(updated), cms: cmsLinkShape(updated) } });
     } catch (err) {
       return next(err);
     }

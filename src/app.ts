@@ -7,6 +7,7 @@ import { corsMiddleware } from './lib/cors';
 import { healthRouter } from './routes/health';
 import { createApiRouter } from './routes/api';
 import { createAuthRouter } from './routes/auth';
+import { createSsoRouter } from './routes/sso';
 import { createUsersRouter } from './routes/users';
 import { createAuditRouter } from './routes/audit';
 import { createWhatsAppRouter, type WhatsAppRouterOptions } from './routes/whatsapp';
@@ -114,6 +115,8 @@ export function createApp(opts: CreateAppOptions = {}): Express {
   app.use(cookieParser(env.sessionCookieSecret));
 
   app.use(healthRouter);
+  // "Sign in with Taxscan CMS": every path 404s while SSO_MODE=off. Mounted before the auth router so /api/auth/sso/* never reaches it.
+  app.use('/api/auth/sso', createSsoRouter({ perMin: opts.rateLimit?.loginPerMin ?? 30 }));
   app.use(
     '/api/auth',
     createAuthRouter({

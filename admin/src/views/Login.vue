@@ -1,20 +1,51 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useAuth, AuthError } from '../composables/useAuth';
+import { loadMethods, ssoErrorSentence, ssoStartUrl, SSO_OFF, type SsoMethods } from '../composables/ssoView';
 
 const email = ref('');
 const password = ref('');
 const error = ref<string | null>(null);
 const submitting = ref(false);
+const emailInput = ref<HTMLInputElement | null>(null);
 
 const router = useRouter();
 const route = useRoute();
 const { login, user } = useAuth();
 
+// Which doors are open (GET /api/auth/methods). The card shows its heading only until this answers (a moment), so a screen that
+// is about to lose its password form (sso_only) never flashes it. Any failure reads as "off": today's screen exactly.
+const methods = ref<SsoMethods>(SSO_OFF);
+const methodsLoaded = ref(false);
+const ssoError = ref<string | null>(null);
+const showSso = computed(() => methods.value.mode !== 'off');
+const showForm = computed(() => methods.value.mode !== 'sso_only');
+
 // Set by useApi when a 401 bounced the user here mid-session, so we explain
 // why they're back at the login screen rather than showing nothing.
 const sessionExpired = computed(() => route.query.reason === 'expired' && !error.value);
+
+onMounted(async () => {
+  methods.value = await loadMethods();
+  // A refused CMS sign-in comes back as ?sso_error=<code>; the sentence for the code is the server's. Read it once, then take it
+  // off the address so a refresh does not repeat it.
+  // (Coming back from the CMS after a log out, the address also carries the CMS's own `state`: the login page has no use for it.)
+  const hadCode = route.query.sso_error !== undefined || route.query.state !== undefined;
+  ssoError.value = ssoErrorSentence(methods.value, route.query.sso_error);
+  methodsLoaded.value = true;
+  if (hadCode) {
+    const rest = { ...route.query };
+    delete rest.sso_error;
+    delete rest.state;
+    router.replace({ query: rest });
+  }
+  // Today's autofocus, kept where the form is the first thing on the card (with the CMS button first, a phone keyboard would cover it).
+  if (methods.value.mode === 'off') {
+    await nextTick();
+    emailInput.value?.focus();
+  }
+});
 
 async function onSubmit() {
   error.value = null;
@@ -43,38 +74,56 @@ async function onSubmit() {
 
 <template>
   <div class="login-shell">
-    <form class="login-card" @submit.prevent="onSubmit">
+    <div class="login-card">
       <h1>Taxscan Push admin</h1>
-      <div class="form-row">
-        <label for="email">Email</label>
-        <input
-          id="email"
-          v-model="email"
-          type="email"
-          autocomplete="email"
-          required
-          autofocus
-        />
-      </div>
-      <div class="form-row">
-        <label for="pw">Password</label>
-        <input
-          id="pw"
-          v-model="password"
-          type="password"
-          autocomplete="current-password"
-          required
-        />
-      </div>
-      <div v-if="sessionExpired" class="banner err">
-        Your session expired — please sign in again.
-      </div>
-      <div v-if="error" class="banner err">{{ error }}</div>
-      <div class="form-row" style="display: flex; justify-content: flex-end">
-        <button type="submit" class="btn btn-primary" :disabled="submitting">
-          {{ submitting ? 'Signing in…' : 'Sign in' }}
-        </button>
-      </div>
-    </form>
+
+      <template v-if="methodsLoaded">
+        <!-- Sign in with Taxscan CMS: first when it is on (both / sso_only), absent when it is off. -->
+        <div v-if="showSso" class="sso-door">
+          <div v-if="ssoError" class="banner err" role="alert">{{ ssoError }}</div>
+          <div v-if="sessionExpired" class="banner err">
+            Your session expired — please sign in again.
+          </div>
+          <a class="btn btn-primary sso-btn" :href="ssoStartUrl('login')">Sign in with Taxscan CMS</a>
+          <p v-if="showForm" class="muted sso-caption">Use your CMS email, password and six-digit code.</p>
+          <p v-else class="muted sso-caption">Password sign-in is turned off here.</p>
+        </div>
+
+        <div v-if="showSso && showForm" class="sso-or"><span>or sign in with your password</span></div>
+
+        <form v-if="showForm" @submit.prevent="onSubmit">
+          <div class="form-row">
+            <label for="email">Email</label>
+            <input
+              id="email"
+              ref="emailInput"
+              v-model="email"
+              type="email"
+              autocomplete="email"
+              required
+            />
+          </div>
+          <div class="form-row">
+            <label for="pw">Password</label>
+            <input
+              id="pw"
+              v-model="password"
+              type="password"
+              autocomplete="current-password"
+              required
+            />
+          </div>
+          <div v-if="sessionExpired && !showSso" class="banner err">
+            Your session expired — please sign in again.
+          </div>
+          <div v-if="error" class="banner err">{{ error }}</div>
+          <div class="form-row" style="display: flex; justify-content: flex-end">
+            <button type="submit" class="btn btn-primary" :disabled="submitting">
+              {{ submitting ? 'Signing in…' : 'Sign in' }}
+            </button>
+          </div>
+        </form>
+      </template>
+    </div>
   </div>
 </template>

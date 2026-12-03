@@ -97,6 +97,13 @@ button {
   border-color: #d1d5db;
   color: #4b5563;
 }
+/* A standing condition that needs a person (Users → CMS: "CMS says not active"): the warn pair of .banner.warn. */
+.status-pill.warn {
+  background: #fef3c7;
+  border-color: #fde68a;
+  color: var(--warn);
+  white-space: nowrap;
+}
 
 .pagination {
   display: flex;
@@ -892,6 +899,40 @@ td .badge {
 .login-card h1 {
   margin: 0 0 16px;
   font-size: 18px;
+}
+
+/* "Sign in with Taxscan CMS" — the one new element on the login, accept-invite and Account screens: a full-width primary
+   button (an <a>: it is a page navigation to the CMS), its one-line caption, and a quiet "or" rule before the password form. */
+.sso-btn {
+  display: block;
+  width: 100%;
+  padding: 11px 14px;
+  font-size: 15px;
+  text-align: center;
+  text-decoration: none;
+}
+.sso-caption {
+  margin: 8px 0 0;
+  text-align: center;
+}
+.sso-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sso-or::before,
+.sso-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+/* Users → CMS column: the linked address under "Linked" / the warning pill. */
+.cms-email {
+  margin-top: 2px;
 }
 
 .form-row + .form-row {
