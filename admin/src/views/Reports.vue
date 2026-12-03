@@ -5,6 +5,7 @@ import { useAuth } from '../composables/useAuth';
 import { toPng } from 'html-to-image';
 import TrendLine from '../components/TrendLine.vue';
 import ShareCard, { type CardDelta, type CardModel } from '../components/ShareCard.vue';
+import ReportsAudience from '../components/ReportsAudience.vue';
 
 type Heatmap = {
   rows: { label: string; perDay: number[]; total: number }[];
@@ -78,7 +79,7 @@ type SurfacesReport = {
 const api = useApi();
 const { user } = useAuth();
 const isAdmin = computed(() => user.value?.role === 'ADMIN');
-type Period = 'weekly' | 'monthly' | 'custom' | 'reads' | 'surfaces';
+type Period = 'weekly' | 'monthly' | 'custom' | 'reads' | 'surfaces' | 'audience';
 const period = ref<Period>('weekly');
 
 // --- Custom date range (max 30 days, both ends inclusive) -------------------
@@ -162,6 +163,7 @@ const notice = ref<string | null>(null);
 const sheet = ref<HTMLElement | null>(null);
 
 async function load() {
+  if (period.value === 'audience') return; // the Audience tab fetches its own report (ReportsAudience.vue)
   if (period.value === 'custom' && customError.value) return;
   pendingShare.value = null; // a held image belongs to the report that made it
   loading.value = true;
@@ -983,9 +985,10 @@ onMounted(() => {
         <button :class="{ on: period === 'custom' }" @click="setPeriod('custom')">Custom</button>
         <button :class="{ on: period === 'reads' }" @click="setPeriod('reads')">Reads</button>
         <button :class="{ on: period === 'surfaces' }" @click="setPeriod('surfaces')">Surfaces</button>
+        <button :class="{ on: period === 'audience' }" @click="setPeriod('audience')">Audience</button>
       </div>
       <span class="spacer" style="flex: 1" />
-      <div class="report-actions" :class="{ 'has-share': canShareFiles }">
+      <div v-if="period !== 'audience'" class="report-actions" :class="{ 'has-share': canShareFiles }">
       <button
         v-if="canShareFiles"
         class="btn btn-primary share-btn"
@@ -1070,11 +1073,14 @@ onMounted(() => {
     <div v-if="error" class="banner err">{{ error }}</div>
     <div v-if="notice" class="banner ok">{{ notice }}</div>
 
+    <!-- The Audience tab is its own component (own fetch, own share image). -->
+    <ReportsAudience v-if="period === 'audience'" />
+
     <!-- Allow-list, not "!== reads": every panel below is an arm of ONE v-if
          chain (only one ref="sheet" may ever be mounted, see renderPng), so a
          new tab must be named here or it would render the coverage sheet. -->
     <div
-      v-if="(period === 'weekly' || period === 'monthly' || period === 'custom') && report"
+      v-else-if="(period === 'weekly' || period === 'monthly' || period === 'custom') && report"
       ref="sheet"
       class="report-sheet"
     >
@@ -1572,12 +1578,12 @@ onMounted(() => {
   display: contents;
 }
 @media (max-width: 720px) {
-  /* The five tabs need 373px in one row; the bar used to clip whatever didn't
+  /* The six tabs need ~450px in one row; the bar used to clip whatever didn't
      fit (Surfaces vanished entirely on a 320px phone). Now they share the full
      width, and wrap to two rows below 360px. */
   .seg {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     width: 100%;
   }
   .seg button {
