@@ -5,6 +5,8 @@
  *   <script src="https://push.taxscan.in/taxscan-push.js" defer></script>
  *
  * If apiBase is not set, the SDK uses the script's current origin.
+ * autoPrompt: false = never show the soft card on its own on this page (the site's button can still open it via
+ * TaxscanPush.openAlerts(); a granted browser is still kept subscribed). Set it on every page load where it applies.
  */
 (function () {
   'use strict';
@@ -47,6 +49,9 @@
     // parallel-run cutover phase so both push systems coexist; flip to true
     // when this system becomes the only sender. See README "Cutover from iZooto".
     cutoverMode: false,
+    // false = this page never arms the automatic soft card (paying subscribers, owner 29 Sep). Only the exact value
+    // false counts; anything else keeps the automatic card. openAlerts() and the granted-browser upkeep are unaffected.
+    autoPrompt: true,
   };
   var cfg = Object.assign({}, defaults, window.TAXSCAN_PUSH_CONFIG || {});
   if (!cfg.apiBase) cfg.apiBase = window.location.origin;
@@ -784,7 +789,7 @@
     if (perm === 'granted') {
       // iZooto migration / recapture path. No prompt.
       await ensureSubscribedSilently('recapture').catch(function () {});
-    } else if (perm === 'default') {
+    } else if (perm === 'default' && cfg.autoPrompt !== false) {
       armSoftPrompt(isLanding);
     }
     // 'denied' -> respect the user's choice.
@@ -855,6 +860,8 @@
       bumpAsked: bumpAsked,
       openAlertsOutcome: openAlertsOutcome,
       cfg: cfg,
+      // Runs the real boot (init + `ready`) inside a test sandbox; the hook skips it otherwise.
+      boot: boot,
     };
     return;
   }
