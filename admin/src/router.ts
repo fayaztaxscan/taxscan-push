@@ -16,6 +16,7 @@ import AcceptInvite from './views/AcceptInvite.vue';
 import Users from './views/Users.vue';
 import Activity from './views/Activity.vue';
 import WhatsApp from './views/WhatsApp.vue';
+import WhatsAppPremium from './views/WhatsAppPremium.vue';
 import LinkedIn from './views/LinkedIn.vue';
 import Facebook from './views/Facebook.vue';
 import Telegram from './views/Telegram.vue';
@@ -46,6 +47,8 @@ export const router = createRouter({
     { path: '/campaigns', name: 'campaigns', component: Campaigns },
     // WhatsApp channel queue: hidden (menu) and bounced (route) unless /api/auth/me says the flag is on.
     { path: '/whatsapp', name: 'whatsapp', component: WhatsApp, meta: { feature: 'whatsappQueue' } },
+    // WhatsApp "Premium group" list (every article of the last 48 hours): its own switch, independent of the channel queue.
+    { path: '/whatsapp-premium', name: 'whatsapp-premium', component: WhatsAppPremium, meta: { feature: 'whatsappPremium' } },
     { path: '/linkedin', name: 'linkedin', component: LinkedIn, meta: { feature: 'linkedinPosting' } },
     { path: '/facebook', name: 'facebook', component: Facebook, meta: { feature: 'facebookPosting' } },
     { path: '/telegram', name: 'telegram', component: Telegram, meta: { feature: 'telegramPosting' } },
@@ -112,7 +115,7 @@ router.beforeEach(async (to: RouteLocationNormalized) => {
   }
 
   // Feature gate: a route behind a server flag sends everyone home while the flag is off.
-  const feature = to.meta.feature as 'whatsappQueue' | 'linkedinPosting' | 'facebookPosting' | 'telegramPosting' | undefined;
+  const feature = to.meta.feature as 'whatsappQueue' | 'whatsappPremium' | 'linkedinPosting' | 'facebookPosting' | 'telegramPosting' | undefined;
   if (feature && user.value?.features?.[feature] !== true) {
     return { name: 'dashboard' };
   }

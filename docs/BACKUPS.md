@@ -158,6 +158,11 @@ a restore needs it set again like the other secrets. See `docs/TELEGRAM_POSTING.
 **`WhatsAppPost` (the WhatsApp channel queue's Posted / Skipped marks) is deliberately NOT in the export.** It holds only
 "who marked which article, when" for a short-lived working list; losing it means a day's list shows To do again, and
 every article is still in `Campaign`. (Added 2026-11-02; the export format is unchanged.)
+
+**`WhatsAppGroupPost` (the WhatsApp "Premium group" list's Posted / Skipped marks) is deliberately NOT in the export either.** (Added 2026-12-03,
+brief 2026-12-03-whatsapp-premium-group; the export format is unchanged.) It holds only "who marked which article, when" for the last 48 hours of
+captures. After a restore the list shows those articles as To do again, and every article is still in `Campaign`. There is no time to reset: the list
+reaches back 48 hours from now, never from a configured start.
 **After a restore, set `WHATSAPP_ALL_PUSHES_FROM` to the restore time (or unset it).** Under the all-pushes rule every push is its own row and its
 mark lives only in `WhatsAppPost`, so with the marks gone an old value would list every push since that time as To do again (and the nudge would
 announce them). The restore time lists nothing from the past; later pushes list as they happen. (Added 2026-11-05; the export format is unchanged.)

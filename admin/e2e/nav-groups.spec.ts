@@ -16,7 +16,7 @@ const DOMAIN = '@navgroups-e2e.example.com';
 const uniq = (p: string) => `${p}-${randomBytes(3).toString('hex')}${DOMAIN}`;
 
 type Role = 'ADMIN' | 'PUBLISHER';
-type Features = Partial<{ whatsappQueue: boolean; linkedinPosting: boolean; facebookPosting: boolean; telegramPosting: boolean }>;
+type Features = Partial<{ whatsappQueue: boolean; whatsappPremium: boolean; linkedinPosting: boolean; facebookPosting: boolean; telegramPosting: boolean }>;
 const ALL: Features = { whatsappQueue: true, linkedinPosting: true, facebookPosting: true, telegramPosting: true };
 
 let prisma: PrismaClient;
@@ -367,6 +367,44 @@ test('Social and its tabs follow the channel switches; Telegram is a tab only wh
   page = await openAs(browser, 'ADMIN', { features: ALL });
   await page.goto('/facebook');
   await expect(tabRow(page, 'Social').getByRole('link')).toHaveText(SOCIAL_TABS);
+});
+
+test('Premium group: a tab beside WhatsApp on its own switch; either one alone is enough; the route bounces when it is off', async ({ browser }) => {
+  // Both on: WhatsApp then Premium group (and no other tab is marked current on the premium screen).
+  let page = await openAs(browser, 'ADMIN', { features: { whatsappQueue: true, whatsappPremium: true } });
+  await page.goto('/whatsapp-premium');
+  await expect(tabRow(page, 'Social').getByRole('link')).toHaveText(['WhatsApp', 'Premium group']);
+  await expect(tab(page, 'Social', 'Premium group')).toHaveAttribute('aria-current', 'page');
+  await expect(tab(page, 'Social', 'WhatsApp')).not.toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: 'WhatsApp · Premium group' })).toBeVisible();
+  // It is remembered like any tab.
+  await topLink(page, 'Dashboard').click();
+  await expect(topLink(page, 'Social')).toHaveAttribute('href', '/whatsapp-premium');
+
+  // Premium group alone: Social appears with that one tab, and the section link goes there.
+  page = await openAs(browser, 'ADMIN', { features: { whatsappPremium: true } });
+  await page.goto('/dashboard');
+  await expect(topLink(page, 'Social')).toHaveAttribute('href', '/whatsapp-premium');
+  await topLink(page, 'Social').click();
+  await expect(page).toHaveURL(/\/whatsapp-premium$/);
+  await expect(tabRow(page, 'Social').getByRole('link')).toHaveText(['Premium group']);
+
+  // WhatsApp alone, with Premium group remembered from earlier: the tab is gone, the section opens on WhatsApp, the route bounces home.
+  page = await openAs(browser, 'ADMIN', {
+    features: { whatsappQueue: true },
+    seed: { 'tsp.nav.last.social': '/whatsapp-premium' },
+  });
+  await page.goto('/dashboard');
+  await expect(topLink(page, 'Social')).toHaveAttribute('href', '/whatsapp');
+  await page.goto('/whatsapp');
+  await expect(tabRow(page, 'Social').getByRole('link')).toHaveText(['WhatsApp']);
+  await page.goto('/whatsapp-premium');
+  await expect.poll(() => path(page)).toBe('/dashboard');
+
+  // PUBLISHER gets the same tab (the screen is for the whole team).
+  page = await openAs(browser, 'PUBLISHER', { features: { whatsappQueue: true, whatsappPremium: true } });
+  await page.goto('/whatsapp');
+  await expect(tabRow(page, 'Social').getByRole('link')).toHaveText(['WhatsApp', 'Premium group']);
 });
 
 test('the tab row belongs to Push, Social and Email only', async ({ browser }) => {
