@@ -45,7 +45,11 @@ describe('1. the post text', () => {
       expect(buildPostText(c({ url }))).toBeNull();
     }
     expect(articleContentOf({ url: 'https://www.taxscan.in/income-tax/some-ruling-itat' })).toBe('some-ruling-itat');
-    expect(articleContentOf({ url: 'https://taxscan.in/gst/x-1234' })).toBe('1234');
+    // Brief 2026-12-03-article-id-six-digits: a 4–5 digit tail is part of the slug (was the "id" '1234').
+    expect(articleContentOf({ url: 'https://taxscan.in/gst/x-1234' })).toBe('x-1234');
+    expect(articleContentOf({ url: 'https://www.taxscan.in/gst/new-return-forms-notified-gst-2024' })).toBe('new-return-forms-notified-gst-2024');
+    expect(articleContentOf({ url: 'https://www.taxscan.in/top-stories/an-old-ruling-202526' })).toBe('202526');
+    expect(articleContentOf({ url: 'https://www.taxscan.in/gst-2024' })).toBeNull(); // one segment and no 6+ digit id: a page, not an article
     expect(articleContentOf({ url: 'https://www.taxscan.in/gst-1451580' })).toBe('1451580'); // one segment, but an old id
   });
 });
@@ -59,6 +63,11 @@ describe('G2. utm_content: the id when there is one, else the slug (≤ 100 char
     expect(link.searchParams.get('utm_content')!.length).toBeLessThanOrEqual(100);
     expect(link.searchParams.get('utm_source')).toBe('taxscan-whatsapp');
     expect(new URL(buildPostText(c())!.split('\n\n').pop()!).searchParams.get('utm_content')).toBe('1451580');
+  });
+  it('a slug ending in a year (…-2024) carries utm_content=<slug>, not the year (brief 2026-12-03-article-id-six-digits)', () => {
+    const url = 'https://www.taxscan.in/gst/new-return-forms-notified-gst-2024';
+    const link = new URL(buildPostText(c({ url }))!.split('\n\n').pop()!);
+    expect(link.searchParams.getAll('utm_content')).toEqual(['new-return-forms-notified-gst-2024']);
   });
 });
 
