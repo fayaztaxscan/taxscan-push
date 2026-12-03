@@ -149,6 +149,13 @@ The function exists even in browsers that cannot run push (it then answers `unsu
 Call it from the click handler — the SDK needs a moment after page load to register the worker, and `openAlerts()` waits
 for that. It does not touch the service worker or already-subscribed browsers.
 
+**No automatic card: `autoPrompt: false`.** For readers who must never be asked unprompted (paying subscribers), set
+`window.TAXSCAN_PUSH_CONFIG = { apiBase: 'https://push.taxscan.in', autoPrompt: false }` before the SDK loads. The SDK
+then never arms the scroll / dwell / second-page card on that page; `openAlerts()` still opens the card (same results as
+above), and a browser that already granted permission is still kept subscribed silently. It applies to one page load
+only, so set it on **every** page load for those readers. Only the exact value `false` counts (absent or anything else =
+the automatic card as before), and an older SDK simply ignores the key.
+
 ### Topic slugs
 
 Soft-prompt labels map to slugs: **GST → `gst`**, **Income Tax → `income-tax`**, **Customs → `customs`**,
