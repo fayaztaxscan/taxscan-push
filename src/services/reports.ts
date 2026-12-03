@@ -343,7 +343,14 @@ function buildHeatmap(
  * /top-stories/<slug>-<id> to /<section>/<slug>-<id>. Anything without such an
  * id (or off taxscan.in) falls back to its URL.
  */
-const ARTICLE_ID = /-(\d{4,})$/;
+/**
+ * The old CMS's numeric article id at the end of a taxscan.in slug ("…-1451580"): SIX or more digits.
+ * Real old ids in Campaign.url run from 202,526 to 1,452,282 (prod check, 3 Dec 2026), so every one has
+ * at least six. A shorter tail is part of a new-CMS slug, not an id ("…-income-tax-act-1961", "…-gst-2024"):
+ * with 4+ digits two different articles ending in the same year merged into one key. The single
+ * definition: `articleKey` here, `externalIdOfPath` (reads.ts) and `articleContentOf` (whatsapp/postText.ts).
+ */
+export const ARTICLE_ID = /-(\d{6,})$/;
 const TAXSCAN_HOST = /(^|\.)taxscan\.in$/i;
 export function articleKey(c: { id: string; url?: string | null }): string {
   const u = (c.url ?? '').trim().replace(/\/+$/, '');

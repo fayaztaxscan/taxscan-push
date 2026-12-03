@@ -139,7 +139,10 @@ describe('the source split', () => {
   it('matching: the trailing-id rule, and the counts against these fixtures', async () => {
     expect(externalIdOfPath('/income-tax/some-title-1452345')).toBe('1452345');
     expect(externalIdOfPath('/gst/no-id-here')).toBeNull();
-    expect(externalIdOfPath('/x/y-123')).toBeNull(); // fewer than 4 digits is not an id (articleKey's rule)
+    expect(externalIdOfPath('/x/y-123')).toBeNull(); // fewer than 6 digits is not an id (articleKey's rule)
+    expect(externalIdOfPath('/income-tax/some-ruling-under-income-tax-act-1961')).toBeNull(); // a year in a slug, not an id
+    expect(externalIdOfPath('/gst/some-ruling-12345')).toBeNull();
+    expect(externalIdOfPath('/top-stories/an-old-ruling-202526')).toBe('202526');
     const asked = [P.fresh, P.migrated, P.renamed, P.spanning, P.edge28, P.nothing];
     const got = await readsForPaths(asked, { portal: PORTAL, mode: 'cms', cmsFrom: '2026-09-28' });
     const matched = asked.filter((p) => got.has(p));
