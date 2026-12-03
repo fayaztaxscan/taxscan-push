@@ -1,0 +1,135 @@
+# CI: tsc, lint, admin build and the FULL jest suite against a throwaway Postgres.
+#
+# Since brief 2026-12-03-github-ci a "Release check" (docs/briefs/BUILD-SESSION.md §6) is the run of THIS workflow on the
+# exact origin/develop commit; the full suite no longer has to run on the planning/build Mac.
+#
+# This repository is PUBLIC. Nothing in this file or its logs may be real:
+#   - no repository secret is read anywhere, and `permissions` stays `contents: read`;
+#   - every value below is a dummy. The VAPID key pair is generated INSIDE the job, masked, and thrown away with it;
+#   - no provider key (Mailercloud, ElasticEmail, GA, R2, Facebook, ...) is set, so tests can never reach a real service.
+# No deploy happens from here: Railway deploys `main` itself, on the owner's yes.
+
+name: CI
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch, tag or commit to test (default: the ref the run was started on)'
+        required: false
+        type: string
+
+# One run per ref; a newer push cancels the older run on the same ref.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: tsc, lint, admin build, full suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        # Same MAJOR as production (Railway runs Postgres 18).
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: taxscan_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d taxscan_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Dummy, non-secret values only (see the header). Production runs in UTC, so the tests do too.
+      TZ: UTC
+      CI: 'true'
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/taxscan_ci
+      ADMIN_TOKEN: ci-dummy-admin-token
+      SESSION_COOKIE_SECRET: ci-dummy-session-cookie-secret-at-least-32-chars-long
+      VAPID_SUBJECT: mailto:ci@example.invalid
+      SEND_MODE: dry
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          # workflow_dispatch can name another ref; every other trigger tests the commit it was started for.
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          # Keep in step with the `FROM node:<tag>` line of the Dockerfile (the image production runs).
+          node-version: '24.22.1'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            admin/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Throwaway VAPID key pair
+        # Generated here, masked in every log line, gone when the job ends. Never a real key.
+        run: |
+          node -e '
+            const k = require("web-push").generateVAPIDKeys();
+            console.log("::add-mask::" + k.publicKey);
+            console.log("::add-mask::" + k.privateKey);
+            require("fs").appendFileSync(process.env.GITHUB_ENV, "VAPID_PUBLIC_KEY=" + k.publicKey + "\nVAPID_PRIVATE_KEY=" + k.privateKey + "\n");
+          '
+
+      - name: Apply migrations to the CI database
+        run: |
+          npx prisma generate
+          npx prisma migrate deploy
+
+      - name: Type check (tsc)
+        run: npx tsc -p tsconfig.json --noEmit
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build the admin SPA
+        # Also installs admin/node_modules, which the adminLoginFeatures test imports.
+        run: npm run build:admin
+
+      - name: Full jest suite
+        run: |
+          set -o pipefail
+          # 4 workers: the 2-worker cap in jest.config.js is about the owner's Mac, not a CI runner.
+          npx jest --maxWorkers=4 --ci 2>&1 | tee jest-output.txt
+
+      - name: Job summary
+        if: always()
+        env:
+          # Passed as env, never spliced into the script: a branch name is user-controlled text.
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          {
+            echo "### CI: full suite"
+            echo ""
+            echo "- Commit: \`$(git rev-parse HEAD)\`"
+            echo "- Ref: \`${REF_NAME}\` (event: \`${EVENT_NAME}\`)"
+            echo ""
+            echo '```'
+            grep -E '^(Test Suites|Tests|Snapshots|Time):' jest-output.txt || echo 'jest did not print totals (an earlier step failed)'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

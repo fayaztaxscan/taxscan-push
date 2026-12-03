@@ -35,6 +35,7 @@ const RESTORABLE = [
   'Campaign',
   'FeedItem',
   'EventRollup',
+  'SubscriberDailySnapshot',
   'EmailSuppression',
   'DigestTemplate',
   'DigestAdImage',
@@ -105,6 +106,15 @@ async function upsert(table: Restorable, data: Record<string, unknown>): Promise
       return;
     case 'EventRollup':
       await prisma.eventRollup.upsert({ where: { type: data.type as never }, create: data as never, update: data as never });
+      return;
+    case 'SubscriberDailySnapshot':
+      // Keyed on (portal, day), not id: the nightly job may already have written that day in a rebuilt database, with another
+      // id, and an upsert on the id would then collide with the unique index.
+      await prisma.subscriberDailySnapshot.upsert({
+        where: { portal_day: { portal: data.portal as string, day: data.day as Date } },
+        create: data as never,
+        update: data as never,
+      });
       return;
     // Email digest (backup format v2). Natural keys where one exists, else the id.
     case 'EmailSuppression':

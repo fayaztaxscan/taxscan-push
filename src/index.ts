@@ -21,6 +21,7 @@ import { startAuditRetentionSweeper } from './sweepers/auditRetention';
 import { startEventRetentionSweeper } from './sweepers/eventRetention';
 import { startDigestRetentionSweeper } from './sweepers/digestRetention';
 import { startBackupCron } from './services/backup';
+import { startSubscriberSnapshot } from './services/subscriberSnapshot';
 import { startMetricsWarmer } from './services/metrics';
 import { startDigestScheduler } from './services/digest/scheduler';
 import { startLinkedInWorker } from './services/linkedin/worker';
@@ -83,6 +84,7 @@ app.listen(env.port, () => {
   startEventRetentionSweeper();
   startDigestRetentionSweeper();
   startBackupCron();
+  startSubscriberSnapshot();
   startMetricsWarmer();
   startDigestScheduler(undefined, undefined, mockDigestSender ? { sender: mockDigestSender } : {});
   startAudienceSync();

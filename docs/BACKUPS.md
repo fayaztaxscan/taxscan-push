@@ -13,6 +13,7 @@ The database is ~1.4 GB, but almost none of that matters:
 | `CmsArticleView` | new (29 Oct 2026; ~1–4 MB/day once on) | Yes — mirror of the CMS's Feed 2 views; **not in the R2 backup**; `npm run cms-views:backfill -- --from 2026-09-28 --yes` reloads it (the CMS keeps history). |
 | `Campaign`, `FeedItem` | ~4 MB | Mostly — but `FeedItem` is the GUID dedupe ledger (see below). |
 | **`Subscriber`** | **10 MB, ~2,954 active** | **No. Never.** |
+| **`SubscriberDailySnapshot`** | new (3 Dec 2026; one row per portal per day, ~365 a year) | **No** — the exact "active at the end of that day" cannot be rebuilt afterwards (a `Subscriber` row only knows the present, and EXPIRED rows are not in the export). **In the R2 export.** |
 
 A web-push subscription is created by the browser and bound to our VAPID key.
 We cannot recreate one from our side — the same reason iZooto's ~3M base could
@@ -128,6 +129,15 @@ to keep.
 `src/services/backup.ts`, daily cron, flag-gated. Writes gzipped NDJSON of
 `Subscriber` (live rows only), `User`, `ReportRecipient`, `Campaign` and
 `FeedItem` — about 1 MB — to an S3-compatible bucket.
+
+**`SubscriberDailySnapshot` (the exact daily audience history) IS in the export** (added 2026-12-03, brief 2026-12-03-subscriber-daily-snapshot),
+right after `EventRollup`: one row per portal per IST day (active subscribers, gains by source, expiries, unsubscribes), ~365 rows a year and no
+foreign key. It cannot be rebuilt: the Audience tab can only *estimate* days before the job started. **The export format stays v2**: nothing reads the
+version, the restore picks rows by `_table`, and the header's `tables` list names the new table, so a v1 or v2 file written before it simply has
+no such lines and restores everything else as before. After a restore there is nothing to reset: the nightly job (flag
+`SUBSCRIBER_SNAPSHOT_ENABLED` + `SUBSCRIBER_SNAPSHOT_FROM`) carries on from the next 00:05 IST and its catch-up fills any of the last 7 days that are
+missing (with `active` empty, since it cannot be known afterwards). A day the backup holds, with its exact `active`, replaces a row the job wrote
+for the same portal and day in the rebuilt database (the restore matches on portal + day, not on the id).
 
 **`LinkedInToken` (the renewed LinkedIn access token, encrypted) is deliberately NOT in the export** — a credential, and useless without
 `LINKEDIN_TOKEN_KEY`. After a restore the `LINKEDIN_<PAGE>_ACCESS_TOKEN` env value is used and the next daily renewal re-creates the row
@@ -250,8 +260,8 @@ npm run restore:backup -- --file backup.ndjson.gz --only Subscriber --yes
 It prints the target database and refuses to write without `--yes`, because the
 realistic way to cause harm is running it against the wrong database while
 panicking. Every row is upserted on its natural key (`Subscriber.endpoint`,
-`User.email`, `FeedItem.guid`, `EmailSuppression.email`, `EmailEvent.dedupeKey`;
-the id elsewhere), so re-running is safe and a partial restore can simply be
+`User.email`, `FeedItem.guid`, `SubscriberDailySnapshot` portal + day,
+`EmailSuppression.email`, `EmailEvent.dedupeKey`; the id elsewhere), so re-running is safe and a partial restore can simply be
 repeated. A row that fails is reported by table, Prisma error name and code only
 (never its values, which can hold an address). An `EmailSuppression` row that already
 exists is never weakened by an older backup: the higher-ranked reason (MANUAL is never
