@@ -1,0 +1,90 @@
+server up on http://localhost:3000 (pid 44208): config {"vapidPublicKey":"...","promptVariant":"v2","promptRealScroll":false,"promptSecondChance":true}
+PASS  0  ON server: /api/config has promptVariant "v2" and promptSecondChance true  ->  {"promptVariant":"v2","promptSecondChance":true}
+
+## Flag ON (SOFT_PROMPT_SECOND_CHANCE=true)
+PASS  1a  first card: shown, trigger second-page, asked 1, no chance, no line  ->  {"device":"mobile","landing":false,"variant":"v2","asked":"1","trigger":"second-page"}
+PASS  1b  Allow + browser answers default: PROMPT_ALLOW_CLICKED then PROMPT_IGNORED, no chance on this card  ->  {"types":["PROMPT_ALLOW_CLICKED","PROMPT_IGNORED"],"asked":["1","1"]}
+PASS  1b  dismissal = about 1 day with kind "ignored"; marker txn_push_second_chance = "pending"  ->  {"dismissal":"{days:1.000,kind:ignored}","marker":"pending"}
+PASS  1c  after the dismissal expires the next automatic card shows WITH the line  ->  {"line":"Finish turning on alerts. Tap the button, then choose Allow."}
+PASS  1c  its SHOWN carries chance "second", asked "2"; marker -> "used" as soon as it is shown  ->  {"meta":{"device":"mobile","landing":false,"variant":"v2","asked":"2","chance":"second","trigger":"second-page"},"marker":"used"}
+PASS  1c  dialog aria-describedby names both the sub-line and the second-chance line  ->  txnpush-desc-1796294086201 txnpush-second-1796294086201
+PASS  1c  every event of the second-chance card (SHOWN, ALLOW_CLICKED, IGNORED) has chance "second" and asked "2"  ->  {"types":["PROMPT_SHOWN","PROMPT_ALLOW_CLICKED","PROMPT_IGNORED"],"chance":["second","second","second"],"asked":["2","2","2"]}
+PASS  1d  second ignore: dismissal = about 7 days, no kind; marker stays "used"  ->  {"dismissal":"{days:7.000,kind:none}","marker":"used"}
+PASS  1d  the next card has NO line and no chance, asked "3+"  ->  {"device":"mobile","landing":false,"variant":"v2","asked":"3+","trigger":"second-page"}
+PASS  1d  a third ignore still waits 7 days (no new short wait), no chance anywhere on card 3, asked stays "3+"  ->  {"dismissal":"{days:7.000,kind:none}","asked":["3+","3+","3+"]}
+PASS  1e  second-chance card ending "granted": events SHOWN > ALLOW_CLICKED > ACCEPTED all with chance "second", asked "2"  ->  {"types":["PROMPT_SHOWN","PROMPT_ALLOW_CLICKED","PROMPT_ACCEPTED"],"chance":["second","second","second"]}
+PASS  1e  second-chance card ending "denied": events SHOWN > ALLOW_CLICKED > BLOCKED all with chance "second", asked "2"  ->  {"types":["PROMPT_SHOWN","PROMPT_ALLOW_CLICKED","PROMPT_BLOCKED"],"chance":["second","second","second"]}
+PASS  1e  ... and its dismissal is about 7 days, no kind; marker "used"  ->  {"dismissal":"{days:7.000,kind:none}","marker":"used"}
+PASS  1e  second-chance card ending "no": events SHOWN > DECLINED all with chance "second", asked "2"  ->  {"types":["PROMPT_SHOWN","PROMPT_DECLINED"],"chance":["second","second"],"how":"no"}
+PASS  1e  ... and its dismissal is about 7 days, no kind; marker "used"  ->  {"dismissal":"{days:7.000,kind:none}","marker":"used"}
+PASS  1e  second-chance card ending "close": events SHOWN > DECLINED all with chance "second", asked "2"  ->  {"types":["PROMPT_SHOWN","PROMPT_DECLINED"],"chance":["second","second"],"how":"close"}
+PASS  1e  ... and its dismissal is about 7 days, no kind; marker "used"  ->  {"dismissal":"{days:7.000,kind:none}","marker":"used"}
+PASS  1e  second-chance card ending "escape": events SHOWN > DECLINED all with chance "second", asked "2"  ->  {"types":["PROMPT_SHOWN","PROMPT_DECLINED"],"chance":["second","second"],"how":"escape"}
+PASS  1e  ... and its dismissal is about 7 days, no kind; marker "used"  ->  {"dismissal":"{days:7.000,kind:none}","marker":"used"}
+
+## Flag ON: our own No / x / Esc and a browser Block keep 7 days
+PASS  3  flag on, No thanks: PROMPT_DECLINED how=no, dismissal about 7 days no kind, marker unchanged (null)  ->  {"how":"no","dismissal":"{days:7.000,kind:none}","marker":null}
+PASS  3  flag on, x: PROMPT_DECLINED how=close, dismissal about 7 days no kind, marker unchanged (null)  ->  {"how":"close","dismissal":"{days:7.000,kind:none}","marker":null}
+PASS  3  flag on, Esc: PROMPT_DECLINED how=escape, dismissal about 7 days no kind, marker unchanged (null)  ->  {"how":"escape","dismissal":"{days:7.000,kind:none}","marker":null}
+PASS  3  flag on, browser says denied: PROMPT_BLOCKED, dismissal about 7 days no kind, marker null  ->  {"types":["PROMPT_ALLOW_CLICKED","PROMPT_BLOCKED"],"dismissal":"{days:7.000,kind:none}","marker":null}
+PASS  3  a blocked browser (permission denied) never gets the card again, even once the wait is over  ->  {"cardsAfterReload":0,"permission":"denied"}
+
+## openAlerts()
+PASS  5a  inside a 7-day wait (+ marker "pending") the automatic card stays away  ->  {"cards":0}
+PASS  5a  openAlerts() resolves "shown"; our card is visible  ->  {"result":"shown","visible":true}
+PASS  5a  SHOWN event trigger "button", no chance, no line, marker stays "pending"  ->  {"meta":{"device":"mobile","landing":false,"variant":"v2","asked":"2","trigger":"button"},"lines":0,"marker":"pending"}
+PASS  5a  closing the button-opened card: DECLINED keeps trigger "button"  ->  {"device":"mobile","landing":false,"variant":"v2","asked":"2","trigger":"button","how":"close"}
+PASS  5a  bonus: the "pending" marker was not used up by the button, so the next automatic card DOES carry the line  ->  {"device":"mobile","landing":false,"variant":"v2","asked":"3+","chance":"second","trigger":"second-page"}
+PASS  5b  permission granted: openAlerts() resolves "already_on", no card, no PROMPT event  ->  {"result":"already_on","promptEvents":0}
+PASS  5c  permission denied: openAlerts() resolves "blocked", no card, no PROMPT event  ->  {"result":"blocked"}
+PASS  5d  no Notification API: openAlerts() exists and resolves "unsupported"  ->  {"result":"unsupported"}
+PASS  5d  no serviceWorker support: resolves "unsupported"  ->  {"result":"unsupported","hasSW":false}
+PASS  5d  bonus: the worker cannot register (blocked): openAlerts() resolves "unsupported", no card  ->  {"result":"unsupported"}
+PASS  5e  two quick calls (straight after load): both resolve "shown", ONE card, ONE SHOWN event  ->  {"results":["shown","shown"],"cards":1,"shownEvents":1,"trigger":"button"}
+PASS  5e  a third call while the card is open: "shown", still one card and one SHOWN  ->  {"result":"shown"}
+PASS  5e  bonus: while the browser's own prompt is open, openAlerts() adds no second card  ->  {"result":"shown","cards":0}
+
+## Screenshots: the second-chance line (flag ON)
+PASS  8  390-v2-second-chance: line present, variant v2, <= 2 lines, buttons on screen, no clipping  ->  {"viewport":[390,844],"cardTop":616,"cardBottom":828,"cardHeight":212,"yesBottom":813,"lines":2,"secondHeight":52,"secondOverflow":false,"cardOverflow":false,"pageOverflowX":false,"headLines":1,"subLines":2,"text":"Finish turning on alerts. Tap the button, then choose Allow.","contrast":14.05}
+PASS  8  line contrast >= 4.5:1 (AA)  ->  {"ratio":14.05,"color":"rgb(11, 37, 69)","background":"rgb(241, 245, 249)","font":"13px/500"}
+PASS  8  390-v1-second-chance: line present, variant v1, <= 2 lines, buttons on screen, no clipping  ->  {"viewport":[390,844],"cardTop":504,"cardBottom":828,"cardHeight":324,"yesBottom":813,"lines":2,"secondHeight":52,"secondOverflow":false,"cardOverflow":false,"pageOverflowX":false,"headLines":2,"subLines":2,"text":"Finish turning on alerts. Tap the button, then choose Allow.","contrast":14.05}
+PASS  8  360-v2-second-chance: line present, variant v2, <= 2 lines, buttons on screen, no clipping  ->  {"viewport":[360,640],"cardTop":367,"cardBottom":624,"cardHeight":257,"yesBottom":609,"lines":2,"secondHeight":52,"secondOverflow":false,"cardOverflow":false,"pageOverflowX":false,"headLines":2,"subLines":3,"text":"Finish turning on alerts. Tap the button, then choose Allow.","contrast":14.05}
+PASS  8  360-v1-second-chance: line present, variant v1, <= 2 lines, buttons on screen, no clipping  ->  {"viewport":[360,640],"cardTop":300,"cardBottom":624,"cardHeight":324,"yesBottom":609,"lines":2,"secondHeight":52,"secondOverflow":false,"cardOverflow":false,"pageOverflowX":false,"headLines":2,"subLines":2,"text":"Finish turning on alerts. Tap the button, then choose Allow.","contrast":14.05}
+PASS  8  1280-v2-second-chance: line present, variant v2, <= 2 lines, buttons on screen, no clipping  ->  {"viewport":[1280,800],"cardTop":572,"cardBottom":784,"cardHeight":212,"yesBottom":769,"lines":2,"secondHeight":52,"secondOverflow":false,"cardOverflow":false,"pageOverflowX":false,"headLines":1,"subLines":2,"text":"Finish turning on alerts. Tap the button, then choose Allow.","contrast":14.05}
+PASS  8  1280-v1-second-chance: line present, variant v1, <= 2 lines, buttons on screen, no clipping  ->  {"viewport":[1280,800],"cardTop":505,"cardBottom":784,"cardHeight":280,"yesBottom":769,"lines":2,"secondHeight":52,"secondOverflow":false,"cardOverflow":false,"pageOverflowX":false,"headLines":1,"subLines":1,"text":"Finish turning on alerts. Tap the button, then choose Allow.","contrast":14.05}
+server up on http://localhost:3000 (pid 45079): config {"vapidPublicKey":"...","promptVariant":"v2","promptRealScroll":false,"promptSecondChance":false}
+PASS  0  OFF server: /api/config has promptSecondChance false  ->  {"promptSecondChance":false}
+
+## Flag OFF (SOFT_PROMPT_SECOND_CHANCE=false)
+PASS  2  flag off: Allow + browser default -> IGNORED; dismissal about 7 days, no kind; no marker written  ->  {"types":["PROMPT_ALLOW_CLICKED","PROMPT_IGNORED"],"dismissal":"{days:7.000,kind:none}","marker":null}
+PASS  2  flag off: the next card has no line; no event anywhere has a "chance" key; marker still null  ->  {"events":6,"chanceKeys":0}
+PASS  2  flag off: a second ignore is also 7 days  ->  {"dismissal":"{days:7.000,kind:none}"}
+PASS  2  flag off, 1280x800: the card shows with no line (device "desktop")  ->  {"device":"desktop","landing":false,"variant":"v2","asked":"1","trigger":"second-page"}
+
+## Times asked (flag off, so nothing else changes between cards)
+PASS  4  card 1 (Allow, browser ignores): SHOWN > ALLOW_CLICKED > IGNORED all carry asked "1"  ->  ["1","1","1"]
+PASS  4  card 2 (No thanks): SHOWN > DECLINED all carry asked "2"  ->  ["2","2"]
+PASS  4  card 3 (Allow, browser blocks): SHOWN > ALLOW_CLICKED > BLOCKED all carry asked "3+"  ->  ["3+","3+","3+"]
+PASS  4  card 4 (Allow, browser grants): SHOWN > ALLOW_CLICKED > ACCEPTED all carry asked "3+"  ->  ["3+","3+","3+"]
+PASS  4  all six event types were exercised, and every one of the run's events carries a valid asked value  ->  {"types":["PROMPT_SHOWN","PROMPT_ALLOW_CLICKED","PROMPT_IGNORED","PROMPT_DECLINED","PROMPT_BLOCKED","PROMPT_ACCEPTED"],"counter":"4"}
+PASS  4  localStorage/sessionStorage throw on every call: the card still shows (first-page, scroll trigger) and SHOWN carries asked "1"  ->  {"visible":true,"meta":{"device":"mobile","landing":true,"variant":"v2","asked":"1","trigger":"scroll"}}
+PASS  4  ... Allow tapped: ALLOW_CLICKED + IGNORED still sent, asked "1", the dismissal write failing is swallowed  ->  {"types":["PROMPT_ALLOW_CLICKED","PROMPT_IGNORED"],"asked":["1","1"]}
+PASS  4  ... no uncaught page error from the SDK  ->  []
+PASS  4  bonus: with unusable storage, openAlerts() still opens the card (asked "1", trigger "button")  ->  {"result":"shown","meta":{"device":"mobile","landing":true,"variant":"v2","asked":"1","trigger":"button"}}
+
+## Existing behaviour unchanged (flag off, clean browser: committed SDK vs this one)
+PASS  6  the card markup is byte-identical (ids normalised) between the committed SDK and this one  ->  {"equal":true,"length":607}
+PASS  6  the card renders pixel-identical at 390x844 @2x (and same initial focus)  ->  {"identical":true,"bytes":[203775,203775],"focus":"txnpush-yes"}
+PASS  6  same events, same order, same meta (apart from the new "asked")  ->  {"old":["PROMPT_SHOWN","PROMPT_ALLOW_CLICKED","PROMPT_IGNORED"],"new":["PROMPT_SHOWN","PROMPT_ALLOW_CLICKED","PROMPT_IGNORED"]}
+PASS  6  same dismissal (about 7 days, no kind); new SDK adds only txn_push_asked to localStorage  ->  {"old":["txn_push_dismissed","txn_push_topics"],"new":["txn_push_asked","txn_push_dismissed","txn_push_topics"]}
+
+## Run-wide
+PASS  9  every POST to /api/track answered 204 (the strict allow-list accepted every new value)  ->  []
+PASS  9  no request left localhost (non-local requests are aborted)  ->  {"abortedNonLocal":0,"hosts":[]}
+PASS  9  no uncaught page error  ->  []
+
+==== 66/66 checks passed ====
+
+Local test rows to delete afterwards:
+  delete from "Event" where type::text like 'PROMPT_%';   -- local DB only
+exit 0

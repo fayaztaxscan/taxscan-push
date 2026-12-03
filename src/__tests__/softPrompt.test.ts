@@ -14,6 +14,7 @@ import request from 'supertest';
 import { createApp } from '../app';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
+import { env } from '../lib/env';
 
 type Trigger = { kind: string; ms?: number; ratio?: number };
 type ScrollState = { ratio: number; scrollTop: number; clientHeight: number; scrollHeight: number; sawInput: boolean };
@@ -22,9 +23,19 @@ type Internals = {
   scrollShouldShow: (realScroll: boolean, s: ScrollState) => boolean;
   isRealScrollInput: (type: string, isTrusted: boolean, key?: string) => boolean;
   visibleOk: (realScroll: boolean, visibilityState: string) => boolean;
+  ignoreWait: (on: boolean, state: string | null, normalDays: number) => { days: number; kind: string | null; nextState: string | null };
+  cardChanceFor: (on: boolean, state: string | null, trigger: string) => { chance: string | null; nextState: string | null };
+  askedLabel: (n: number) => string;
+  bumpAsked: (store: unknown) => string;
+  openAlertsOutcome: (permission: string, busy: boolean) => string;
 };
 
-function loadSdk(): Internals {
+function loadSdk(without?: 'Notification' | 'serviceWorker'): Internals {
+  return loadSdkSandbox(without).__taxscanPushTest__ as Internals;
+}
+
+/** The SDK run in a bare sandbox (no DOM). `without` removes one browser feature, as an unsupported browser would. */
+function loadSdkSandbox(without?: 'Notification' | 'serviceWorker'): Record<string, unknown> & { __taxscanPushTest__: unknown; TaxscanPush?: { openAlerts: () => Promise<string> } } {
   const src = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'taxscan-push.js'), 'utf8');
   const noop = () => undefined;
   const sandbox: Record<string, unknown> = {
@@ -39,10 +50,12 @@ function loadSdk(): Internals {
     location: { origin: 'http://localhost:3000' },
     addEventListener: noop,
   };
+  if (without === 'Notification') delete sandbox.Notification;
+  if (without === 'serviceWorker') sandbox.navigator = {};
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(src, sandbox);
-  return (sandbox as { __taxscanPushTest__: Internals }).__taxscanPushTest__;
+  return sandbox as Record<string, unknown> & { __taxscanPushTest__: unknown; TaxscanPush?: { openAlerts: () => Promise<string> } };
 }
 
 describe('SDK prompt arming (promptTriggers)', () => {
@@ -122,6 +135,80 @@ describe('SDK real-scroll rules (SOFT_PROMPT_REAL_SCROLL)', () => {
   });
 });
 
+describe('SDK second chance, times asked and the button entry (brief 2026-12-03-prompt-second-chance)', () => {
+  const sdk = loadSdk();
+  /** A localStorage look-alike. */
+  const memoryStore = (seed: Record<string, string> = {}) => {
+    const m = new Map(Object.entries(seed));
+    return { getItem: (k: string) => (m.has(k) ? m.get(k)! : null), setItem: (k: string, v: string) => void m.set(k, v), dump: () => Object.fromEntries(m) };
+  };
+
+  it('ignoreWait: flag on and never ignored before = ONE day, once; a second ignore and the flag off = the normal wait', () => {
+    expect(sdk.ignoreWait(true, null, 7)).toEqual({ days: 1, kind: 'ignored', nextState: 'pending' });
+    expect(sdk.ignoreWait(true, 'pending', 7)).toEqual({ days: 7, kind: null, nextState: 'pending' });
+    expect(sdk.ignoreWait(true, 'used', 7)).toEqual({ days: 7, kind: null, nextState: 'used' });
+    expect(sdk.ignoreWait(true, 'garbage', 7).days).toBe(1); // an unreadable marker counts as "never ignored"
+    expect(sdk.ignoreWait(false, null, 7)).toEqual({ days: 7, kind: null, nextState: null }); // flag off: exactly today
+    expect(sdk.ignoreWait(false, 'pending', 7)).toEqual({ days: 7, kind: null, nextState: 'pending' });
+    expect(sdk.ignoreWait(true, null, 3).days).toBe(1);
+    expect(sdk.ignoreWait(true, 'used', 3).days).toBe(3); // the site's own dismissDays setting still rules the normal wait
+  });
+
+  it('cardChanceFor: only the first AUTOMATIC card after an ignore is the second chance; the site button never uses it up', () => {
+    for (const trigger of ['second-page', 'dwell', 'scroll', 'manual']) {
+      expect(sdk.cardChanceFor(true, 'pending', trigger)).toEqual({ chance: 'second', nextState: 'used' });
+    }
+    expect(sdk.cardChanceFor(true, 'pending', 'button')).toEqual({ chance: null, nextState: 'pending' });
+    expect(sdk.cardChanceFor(true, null, 'dwell')).toEqual({ chance: null, nextState: null });
+    expect(sdk.cardChanceFor(true, 'used', 'dwell')).toEqual({ chance: null, nextState: 'used' });
+    expect(sdk.cardChanceFor(false, 'pending', 'dwell')).toEqual({ chance: null, nextState: 'pending' }); // flag off: never a second-chance card
+  });
+
+  it('askedLabel and bumpAsked: 1, 2, then 3+ (and 3+ for ever after)', () => {
+    expect([0, 1, 2, 3, 4, 99].map(sdk.askedLabel)).toEqual(['1', '1', '2', '3+', '3+', '3+']);
+    const store = memoryStore();
+    expect([1, 2, 3, 4, 5].map(() => sdk.bumpAsked(store))).toEqual(['1', '2', '3+', '3+', '3+']);
+    expect(store.dump()).toEqual({ txn_push_asked: '5' }); // one small integer: no id, no list of times
+  });
+
+  it('bumpAsked: missing, unreadable or corrupt storage counts as the first card', () => {
+    expect(sdk.bumpAsked(null)).toBe('1');
+    expect(sdk.bumpAsked(undefined)).toBe('1');
+    const throwingRead = { getItem: () => { throw new Error('SecurityError'); }, setItem: () => undefined };
+    expect(sdk.bumpAsked(throwingRead)).toBe('1');
+    const throwingWrite = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } };
+    expect([1, 2, 3].map(() => sdk.bumpAsked(throwingWrite))).toEqual(['1', '1', '1']); // cannot persist, so cannot count: stays '1'
+    expect(sdk.bumpAsked(memoryStore({ txn_push_asked: 'abc' }))).toBe('1');
+    expect(sdk.bumpAsked(memoryStore({ txn_push_asked: '-5' }))).toBe('1');
+    expect(sdk.bumpAsked(memoryStore({ txn_push_asked: '' }))).toBe('1');
+    expect(sdk.bumpAsked(memoryStore({ txn_push_asked: '2' }))).toBe('3+');
+  });
+
+  it('openAlertsOutcome: granted = already_on, denied = blocked, otherwise show (or shown when a card or the browser prompt is already up)', () => {
+    expect(sdk.openAlertsOutcome('granted', false)).toBe('already_on');
+    expect(sdk.openAlertsOutcome('granted', true)).toBe('already_on');
+    expect(sdk.openAlertsOutcome('denied', false)).toBe('blocked');
+    expect(sdk.openAlertsOutcome('denied', true)).toBe('blocked');
+    expect(sdk.openAlertsOutcome('default', false)).toBe('show');
+    expect(sdk.openAlertsOutcome('default', true)).toBe('shown');
+  });
+
+  it('a browser with no Notification or no service worker still gets TaxscanPush.openAlerts(), which answers "unsupported"', async () => {
+    for (const missing of ['Notification', 'serviceWorker'] as const) {
+      const sb = loadSdkSandbox(missing);
+      expect(typeof sb.TaxscanPush?.openAlerts).toBe('function');
+      await expect(sb.TaxscanPush!.openAlerts()).resolves.toBe('unsupported');
+    }
+  });
+
+  it('the debug calls are still there', () => {
+    const sb = loadSdkSandbox();
+    // supported browser, test hook on: init is skipped, but the public object is built
+    const api = sb.TaxscanPush as unknown as Record<string, unknown>;
+    for (const name of ['resetDismissed', 'resetPageCounter', 'showPromptNow', 'getState', 'openAlerts']) expect(typeof api[name]).toBe('function');
+  });
+});
+
 describe('funnel tracking API', () => {
   const app = createApp();
   const created: string[] = [];
@@ -172,5 +259,88 @@ describe('funnel tracking API', () => {
   it('/api/track trigger enum is unchanged: no new value for the real-scroll rule', async () => {
     await request(app).post('/api/track').send({ type: 'PROMPT_SHOWN', meta: { trigger: 'real-scroll' } }).expect(400);
     await request(app).post('/api/track').send({ type: 'PROMPT_SHOWN', meta: { trigger: 'scroll-real' } }).expect(400);
+  });
+
+  it('/api/config carries promptSecondChance (boolean, off unless SOFT_PROMPT_SECOND_CHANCE)', async () => {
+    const res = await request(app).get('/api/config').expect(200);
+    expect(res.body.promptSecondChance).toBe(process.env.SOFT_PROMPT_SECOND_CHANCE === 'true');
+    expect(typeof res.body.promptSecondChance).toBe('boolean');
+  });
+
+  it('/api/config follows the flag in BOTH directions, and does not leak into the other two prompt fields', async () => {
+    const before = env.softPrompt.secondChance;
+    try {
+      env.softPrompt.secondChance = true;
+      const on = await request(app).get('/api/config').expect(200);
+      expect(on.body.promptSecondChance).toBe(true);
+      env.softPrompt.secondChance = false;
+      const off = await request(app).get('/api/config').expect(200);
+      expect(off.body.promptSecondChance).toBe(false);
+      // the flags are independent: v2 and real-scroll answer as before
+      expect(off.body.promptVariant).toBe(process.env.SOFT_PROMPT_V2 === 'true' ? 'v2' : 'v1');
+      expect(off.body.promptRealScroll).toBe(process.env.SOFT_PROMPT_REAL_SCROLL === 'true');
+    } finally {
+      env.softPrompt.secondChance = before;
+    }
+  });
+
+  it('SOFT_PROMPT_SECOND_CHANCE is read as exactly "true" (default off; "1", "TRUE", "yes" stay off)', () => {
+    const read = (value: string | undefined): boolean => {
+      const saved = { ...process.env };
+      if (value === undefined) delete process.env.SOFT_PROMPT_SECOND_CHANCE;
+      else process.env.SOFT_PROMPT_SECOND_CHANCE = value;
+      try {
+        let out = false;
+        jest.isolateModules(() => {
+          // eslint-disable-next-line @typescript-eslint/no-var-requires
+          out = (require('../lib/env') as typeof import('../lib/env')).env.softPrompt.secondChance;
+        });
+        return out;
+      } finally {
+        process.env = saved;
+      }
+    };
+    expect(read(undefined)).toBe(false);
+    expect(read('')).toBe(false);
+    expect(read('false')).toBe(false);
+    expect(read('1')).toBe(false);
+    expect(read('TRUE')).toBe(false);
+    expect(read('true')).toBe(true);
+  });
+
+  it('/api/track accepts trigger "button", chance "second" and asked 1 / 2 / 3+ (brief 2026-12-03-prompt-second-chance)', async () => {
+    const since = new Date();
+    const sent = [
+      { type: 'PROMPT_SHOWN', meta: { device: 'mobile', landing: false, variant: 'v2', trigger: 'button', asked: '1' } },
+      { type: 'PROMPT_ALLOW_CLICKED', meta: { device: 'mobile', landing: true, variant: 'v2', trigger: 'dwell', chance: 'second', asked: '2' } },
+      { type: 'PROMPT_IGNORED', meta: { device: 'desktop', landing: false, variant: 'v1', trigger: 'scroll', chance: 'second', asked: '3+' } },
+    ] as const;
+    for (const body of sent) await request(app).post('/api/track').send(body).expect(204);
+    const rows = await prisma.event.findMany({ where: { type: { in: ['PROMPT_SHOWN', 'PROMPT_ALLOW_CLICKED', 'PROMPT_IGNORED'] }, createdAt: { gte: since }, meta: { path: ['asked'], not: Prisma.DbNull } } });
+    created.push(...rows.map((r) => r.id));
+    // Compared by event type: Postgres JSONB hands the keys back in its own order, so sorting on the JSON text would not line up.
+    const byType = (t: string) => rows.filter((r) => r.type === t).map((r) => r.meta);
+    for (const body of sent) expect(byType(body.type)).toEqual([body.meta]);
+    expect(rows).toHaveLength(sent.length);
+  });
+
+  it('/api/track still rejects anything outside the new set (acceptance 6): trigger "other", asked "4" / 1 / "0", chance "first" / "third"', async () => {
+    const bad = [
+      { trigger: 'other' },
+      { trigger: 'Button' },
+      { asked: '4' },
+      { asked: '0' },
+      { asked: 1 },
+      { asked: '3' },
+      { asked: '' },
+      { chance: 'first' },
+      { chance: 'third' },
+      { chance: true },
+      { chance: '' },
+      { how: 'button' },
+    ];
+    for (const meta of bad) {
+      await request(app).post('/api/track').send({ type: 'PROMPT_SHOWN', meta }).expect(400);
+    }
   });
 });

@@ -94,8 +94,13 @@ const PromptMetaSchema = z
     device: z.enum(['mobile', 'desktop']).optional(),
     landing: z.boolean().optional(),
     variant: z.enum(['v1', 'v2']).optional(),
-    trigger: z.enum(['second-page', 'dwell', 'scroll', 'manual']).optional(),
+    // 'button' = the site's own "Get alerts" button, through TaxscanPush.openAlerts() (brief 2026-12-03-prompt-second-chance).
+    trigger: z.enum(['second-page', 'dwell', 'scroll', 'manual', 'button']).optional(),
     how: z.enum(['no', 'close', 'escape']).optional(),
+    // 'second' = the card shown the 1-day "second chance" after an ignored browser prompt (SOFT_PROMPT_SECOND_CHANCE).
+    chance: z.enum(['second']).optional(),
+    // How many times this browser has been shown the card, coarse on purpose: 1st, 2nd, 3rd or later. No id, no list of times.
+    asked: z.enum(['1', '2', '3+']).optional(),
   })
   .strict();
 const TrackSchema = z.object({
@@ -335,6 +340,7 @@ export function createApiRouter(
       vapidPublicKey: env.vapid.publicKey,
       promptVariant: env.softPrompt.v2 ? 'v2' : 'v1',
       promptRealScroll: env.softPrompt.realScroll,
+      promptSecondChance: env.softPrompt.secondChance,
     });
   });
 
