@@ -142,15 +142,21 @@ describe('POST /api/digest/audience/retry-refused (acceptance 7, 8)', () => {
 
   it('ADMIN: returns the count and writes ONE audit row with counts and no address', async () => {
     const m = await member('PREMIUM', refused());
-    const before = await prisma.auditLog.count({ where: { action: 'AUDIENCE_REFUSED_RETRIED', userId: admin.id } });
+    // This admin already has an AUDIENCE_REFUSED_RETRIED row (acceptance 5 above). Pick the new one by id, never by
+    // position: findMany has no ORDER BY and Postgres returns heap order, so a row written into space freed by another
+    // suite's audit purge comes back FIRST (CI run 47092202843: meta.total 1 = the earlier row, count 4).
+    const where = { action: 'AUDIENCE_REFUSED_RETRIED' as const, userId: admin.id };
+    const beforeIds = new Set((await prisma.auditLog.findMany({ where, select: { id: true } })).map((r) => r.id));
     const res = await request(app()).post('/api/digest/audience/retry-refused').set('Cookie', adminCookie);
     expect(res.status).toBe(200);
     expect(res.body.ok).toBe(true);
     expect(res.body.count).toBeGreaterThanOrEqual(1);
     expect((await row(m.h)).lastErrorKind).toBeNull();
-    const rows = await prisma.auditLog.findMany({ where: { action: 'AUDIENCE_REFUSED_RETRIED', userId: admin.id } });
-    expect(rows).toHaveLength(before + 1);
-    const meta = rows[rows.length - 1].metadata as Record<string, unknown>;
+    const rows = await prisma.auditLog.findMany({ where });
+    expect(rows).toHaveLength(beforeIds.size + 1);
+    const fresh = rows.filter((r) => !beforeIds.has(r.id));
+    expect(fresh).toHaveLength(1);
+    const meta = fresh[0].metadata as Record<string, unknown>;
     expect(meta.total).toBe(res.body.count);
     expect(JSON.stringify(meta)).not.toMatch(/@|emailHash/);
   });
