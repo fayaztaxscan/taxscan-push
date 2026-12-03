@@ -415,7 +415,10 @@ confirm with the user it landed well. See `NEXT_STEP.md`.
 - **Testing + release rhythm (owner's standing rule, 2026-11-02).** A build runs tsc, lint, its new tests and the test
   files of the area it touched, with **no full suite** unless it touches a shared foundation (schema/migration, auth,
   send path/pacer, config/env, `useApi`). The **full suite runs once per release** (`Release check`,
-  `docs/briefs/BUILD-SESSION.md` §6) on `origin/develop`. Production moves at most **twice a day, ~13:00 and ~18:00
+  `docs/briefs/BUILD-SESSION.md` §6) on `origin/develop`. **Since 3 Dec 2026 the Release check is the GitHub Actions run
+  (`.github/workflows/ci.yml`, workflow "CI") for that exact develop commit** (push-triggered; full suite ~1.5 min, whole run
+  ~2.7 min; repo public, no secrets, dummy env). A newer push to develop CANCELS the running check (concurrency), so push
+  nothing to develop, not even record commits, while a Release check runs. `gh workflow run ci.yml` 404s until ci.yml is on `main`. Production moves at most **twice a day, ~13:00 and ~18:00
   IST**, only for a develop hash that passed, on the owner's yes; urgent fixes outside the windows on the owner's say. **Deploy ALWAYS after the Release check (owner, 9 Nov)** — a build's own full-suite run never stands in for it.
 - **Two-session workflow (owner, 2026-10-29).** A **planning** session talks with the owner, reads code + prod
   read-only, writes one brief per change (`docs/briefs/<date>-<name>.md`, from `docs/briefs/TEMPLATE.md`),
