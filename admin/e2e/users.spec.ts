@@ -153,7 +153,7 @@ test('admin can manage users end-to-end: create, reset, change role, deactivate,
   ).toBeVisible();
 });
 
-test('PUBLISHER does not see the Users nav link, and direct visit redirects to /dashboard', async ({
+test('PUBLISHER does not see the Users nav link, and direct visit redirects to /today', async ({
   page,
 }) => {
   const pub = await seedPublisher();
@@ -162,9 +162,9 @@ test('PUBLISHER does not see the Users nav link, and direct visit redirects to /
   // No Users link in the nav.
   await expect(page.locator('nav a[href="/users"]')).toHaveCount(0);
 
-  // Direct visit bounces to /dashboard.
+  // Direct visit bounces to /today.
   await page.goto('/users');
-  await page.waitForURL(/\/dashboard$/);
+  await page.waitForURL(/\/today$/);
 });
 
 test('last-active-admin guard: API returns 409 and the modal surfaces it cleanly', async ({

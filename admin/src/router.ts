@@ -10,7 +10,7 @@ import Reports from './views/Reports.vue';
 import Digests from './views/Digests.vue';
 import Ads from './views/Ads.vue';
 import Templates from './views/Templates.vue';
-import Dashboard from './views/Dashboard.vue';
+import Today from './views/Today.vue';
 import ChangePassword from './views/ChangePassword.vue';
 import AcceptInvite from './views/AcceptInvite.vue';
 import Users from './views/Users.vue';
@@ -39,8 +39,10 @@ export const router = createRouter({
       name: 'change-password',
       component: ChangePassword,
     },
-    { path: '/', redirect: '/dashboard' },
-    { path: '/dashboard', name: 'dashboard', component: Dashboard },
+    // Today is the landing screen (brief 2026-12-03-today-screen); the retired Dashboard's address still lands there.
+    { path: '/', redirect: '/today' },
+    { path: '/dashboard', redirect: '/today' },
+    { path: '/today', name: 'today', component: Today },
     { path: '/compose', name: 'compose', component: Compose },
     { path: '/review', name: 'review', component: Review },
     { path: '/queue', name: 'queue', component: Queue },
@@ -63,7 +65,7 @@ export const router = createRouter({
       component: Users,
       meta: { roles: ['ADMIN'] },
     },
-    // The audit log: ADMIN only (owner, 29 Oct), like the API behind it. A PUBLISHER is bounced to the dashboard, as for /users.
+    // The audit log: ADMIN only (owner, 29 Oct), like the API behind it. A PUBLISHER is bounced to Today, as for /users.
     { path: '/activity', name: 'activity', component: Activity, meta: { roles: ['ADMIN'] } },
     { path: '/guide', name: 'guide', component: Guide },
   ],
@@ -82,10 +84,10 @@ router.beforeEach(async (to: RouteLocationNormalized) => {
     // Already logged in? Bounce away from /login.
     if (isAuthed.value && to.name === 'login') {
       // If the temp-password reset flag is still set, take them to the
-      // forced-change route; otherwise to the dashboard.
+      // forced-change route; otherwise to Today.
       return user.value?.passwordResetRequired
         ? { name: 'change-password' }
-        : { name: 'dashboard' };
+        : { name: 'today' };
     }
     return true;
   }
@@ -105,19 +107,19 @@ router.beforeEach(async (to: RouteLocationNormalized) => {
 
   // Role gate (Phase 6): routes with meta.roles only admit users whose
   // role is in the list. A PUBLISHER visiting /users gets bounced to
-  // the dashboard rather than seeing a forbidden error.
+  // Today rather than seeing a forbidden error.
   const routeRoles = to.meta.roles as string[] | undefined;
   if (routeRoles && routeRoles.length > 0) {
     const role = user.value?.role ?? '';
     if (!routeRoles.includes(role)) {
-      return { name: 'dashboard' };
+      return { name: 'today' };
     }
   }
 
   // Feature gate: a route behind a server flag sends everyone home while the flag is off.
   const feature = to.meta.feature as 'whatsappQueue' | 'whatsappPremium' | 'linkedinPosting' | 'facebookPosting' | 'telegramPosting' | undefined;
   if (feature && user.value?.features?.[feature] !== true) {
-    return { name: 'dashboard' };
+    return { name: 'today' };
   }
 
   return true;

@@ -307,7 +307,7 @@ label {
 
 /* ----------------------------------------------------------------------------
    Navigation (NavBar.vue, SectionTabs.vue, NavDropdown.vue).
-   Top row: brand · Dashboard Push Social Email Reports · … · Admin ▾ · who you are · Account ▾.
+   Top row: brand · Today Push Social Email Reports · … · Admin ▾ · who you are · Account ▾.
    Under it, for Push / Social / Email only, a tab row with that section's screens.
    Phones (720px and below): the top row is the brand and a hamburger; it opens ONE list of every section with its screens
    beneath, and the tab row stays under the bar. NavBar.vue switches trees with the same (max-width: 720px) query, so the two
@@ -638,7 +638,7 @@ label {
   font-size: 14px;
   border-radius: 8px;
 }
-/* Dashboard and Reports: single full-width rows. */
+/* Today and Reports: single full-width rows. */
 .nav-menu-phone .nav-link {
   display: flex;
   padding: 0 8px;

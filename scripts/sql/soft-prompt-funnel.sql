@@ -14,15 +14,22 @@
 --                                       → PROMPT_BLOCKED    (browser said no)
 --                                       → PROMPT_IGNORED    (closed / ignored / Chrome's quiet bell)
 --                → PROMPT_DECLINED, meta.how = no | close | escape (our card)
--- Every step carries meta {device, landing, variant, trigger}. Events without
--- meta come from SDK copies cached before the change and show as "(no meta)".
+-- Every step carries meta {device, landing, variant, trigger, asked}; a card shown as the
+-- 1-day "second chance" (SOFT_PROMPT_SECOND_CHANCE) also carries chance = 'second'. Events
+-- without meta come from SDK copies cached before the change and show as "(no meta)";
+-- events from before `asked` / `chance` existed show as "—" in sections 5 and 6.
+--   asked   = how many times THIS browser has been shown the card: 1, 2 or 3+ (a per-browser
+--             counter, no id). Missing/unreadable browser storage counts as 1, so a browser
+--             that cannot keep it is always "1" — read "1" as "first, or cannot tell".
+--   trigger = second-page | dwell | scroll | manual | button. 'button' is the site's own
+--             "Get alerts" button (TaxscanPush.openAlerts()): a reader who asked for the card.
 --
 -- Comparing versions: v1 never asks on a reader's first page; v2 may (after 60%
 -- scroll or 45 s). So compare BOTH the per-prompt rates AND the absolute grants
 -- per day — v2 can convert a smaller share of a much larger number of prompts.
 -- At ~17 grants a week, read differences of a few grants as noise.
 --
--- SOFT_PROMPT_REAL_SCROLL switch date: <placeholder - fill in when the flag is turned on>.
+-- SOFT_PROMPT_REAL_SCROLL switch date: 2026-11-03T13:24:51Z (2026-11-03 18:54:51 IST).
 -- From that date the scroll trigger needs a real user input, a full window scrolled, a
 -- page >= 2 windows tall and a visible tab (dwell also waits for a visible tab), so
 -- desktop first-page "scroll" prompts-shown drop sharply by design; compare grants/day,
@@ -124,3 +131,50 @@ FROM days d
 LEFT JOIN ev e ON e.ist_day = d.ist_day
 GROUP BY d.ist_day
 ORDER BY d.ist_day;
+
+\echo
+\echo '== 5. Times asked: how the Nth card this browser has seen converts =='
+\echo '   (asked = 1 | 2 | 3+ ; "—" = events from before the field existed. A browser that'
+\echo '    cannot keep its counter always reports 1.)'
+SELECT COALESCE(meta->>'variant', '(no meta)') AS variant,
+       COALESCE(meta->>'asked', '—')           AS asked,
+       COUNT(*) FILTER (WHERE type = 'PROMPT_SHOWN')         AS shown,
+       COUNT(*) FILTER (WHERE type = 'PROMPT_ALLOW_CLICKED') AS tapped_allow,
+       COUNT(*) FILTER (WHERE type = 'PROMPT_DECLINED')      AS said_no,
+       COUNT(*) FILTER (WHERE type = 'PROMPT_ACCEPTED')      AS granted,
+       COUNT(*) FILTER (WHERE type = 'PROMPT_BLOCKED')       AS browser_blocked,
+       COUNT(*) FILTER (WHERE type = 'PROMPT_IGNORED')       AS browser_ignored,
+       ROUND(100.0 * COUNT(*) FILTER (WHERE type = 'PROMPT_ACCEPTED')
+             / NULLIF(COUNT(*) FILTER (WHERE type = 'PROMPT_SHOWN'), 0), 2) AS pct_granted
+FROM "Event"
+WHERE type IN ('PROMPT_SHOWN', 'PROMPT_ALLOW_CLICKED', 'PROMPT_DECLINED',
+               'PROMPT_ACCEPTED', 'PROMPT_BLOCKED', 'PROMPT_IGNORED')
+  AND "createdAt" >= (:'from'::date)::timestamp - interval '5 hours 30 minutes'
+  AND "createdAt" <  (:'to'::date + 1)::timestamp - interval '5 hours 30 minutes'
+GROUP BY 1, 2
+ORDER BY 1, 2;
+
+\echo
+\echo '== 6. Second chance (SOFT_PROMPT_SECOND_CHANCE): the 1-day card after an ignored browser prompt =='
+\echo '   (chance = second | — ; the "second" rows are the cards that carried the "finish turning'
+\echo '    on alerts" line. Read granted on the "second" row against browser_ignored on the "—"'
+\echo '    row: those are the readers it was meant to bring back.)'
+SELECT COALESCE(meta->>'variant', '(no meta)') AS variant,
+       COALESCE(meta->>'chance', '—')          AS chance,
+       COUNT(*) FILTER (WHERE type = 'PROMPT_SHOWN')         AS shown,
+       COUNT(*) FILTER (WHERE type = 'PROMPT_ALLOW_CLICKED') AS tapped_allow,
+       COUNT(*) FILTER (WHERE type = 'PROMPT_DECLINED')      AS said_no,
+       COUNT(*) FILTER (WHERE type = 'PROMPT_ACCEPTED')      AS granted,
+       COUNT(*) FILTER (WHERE type = 'PROMPT_BLOCKED')       AS browser_blocked,
+       COUNT(*) FILTER (WHERE type = 'PROMPT_IGNORED')       AS browser_ignored,
+       ROUND(100.0 * COUNT(*) FILTER (WHERE type = 'PROMPT_ACCEPTED')
+             / NULLIF(COUNT(*) FILTER (WHERE type = 'PROMPT_SHOWN'), 0), 2) AS pct_granted,
+       ROUND(100.0 * COUNT(*) FILTER (WHERE type = 'PROMPT_ACCEPTED')
+             / NULLIF(COUNT(*) FILTER (WHERE type = 'PROMPT_ALLOW_CLICKED'), 0), 1) AS pct_allow_to_granted
+FROM "Event"
+WHERE type IN ('PROMPT_SHOWN', 'PROMPT_ALLOW_CLICKED', 'PROMPT_DECLINED',
+               'PROMPT_ACCEPTED', 'PROMPT_BLOCKED', 'PROMPT_IGNORED')
+  AND "createdAt" >= (:'from'::date)::timestamp - interval '5 hours 30 minutes'
+  AND "createdAt" <  (:'to'::date + 1)::timestamp - interval '5 hours 30 minutes'
+GROUP BY 1, 2
+ORDER BY 1, 2;

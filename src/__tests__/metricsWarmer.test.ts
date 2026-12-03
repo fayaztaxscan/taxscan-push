@@ -13,6 +13,7 @@
 
 import { prisma } from '../lib/prisma';
 import { buildMetrics, startMetricsWarmer, __resetHeavyAggregates } from '../services/metrics';
+import { quiescentSourceCounts } from './quiescentCounts';
 
 const uniq = () => `${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
 const subscriberIds: string[] = [];
@@ -39,10 +40,13 @@ afterAll(async () => {
 
 describe('metrics warmer', () => {
   it('without the warmer, every build computes inline and sees fresh totals', async () => {
-    const before = (await buildMetrics()).subscribersBySource.recapture;
+    // Site-wide count that other suites move in parallel: compare each build with a direct count from a quiet window
+    // (quiescentCounts.ts), never "before + 1". A build served from a cache would still show the pre-insert number.
+    const before = await quiescentSourceCounts(['recapture'], async () => (await buildMetrics()).subscribersBySource);
+    expect(before.reported).toEqual(before.direct);
     await addSubscribedEvent('recapture');
-    const after = (await buildMetrics()).subscribersBySource.recapture;
-    expect(after).toBe(before + 1);
+    const after = await quiescentSourceCounts(['recapture'], async () => (await buildMetrics()).subscribersBySource);
+    expect(after.reported).toEqual(after.direct);
   });
 
   it('with the warmer running, builds are served from the cached aggregates', async () => {
@@ -66,10 +70,11 @@ describe('metrics warmer', () => {
     process.env.METRICS_HEAVY_REFRESH_MS = '0';
     try {
       startMetricsWarmer();
-      const before = (await buildMetrics()).subscribersBySource.recapture;
+      const before = await quiescentSourceCounts(['recapture'], async () => (await buildMetrics()).subscribersBySource);
+      expect(before.reported).toEqual(before.direct);
       await addSubscribedEvent('recapture');
-      const after = (await buildMetrics()).subscribersBySource.recapture;
-      expect(after).toBe(before + 1);
+      const after = await quiescentSourceCounts(['recapture'], async () => (await buildMetrics()).subscribersBySource);
+      expect(after.reported).toEqual(after.direct);
     } finally {
       delete process.env.METRICS_HEAVY_REFRESH_MS;
     }

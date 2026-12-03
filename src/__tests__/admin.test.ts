@@ -5,6 +5,7 @@ import { prisma } from '../lib/prisma';
 import { endpointHint } from '../routes/api';
 import type { Sender } from '../services/send';
 import { validKeys } from './helpers';
+import { quiescentSourceCounts } from './quiescentCounts';
 
 const okSender: Sender = async () => ({ ok: true, statusCode: 201 });
 const app = createApp({ sender: okSender });
@@ -300,7 +301,9 @@ describe('GET /api/metrics', () => {
   });
 
   it('reports subscribersBySource with all known source slugs', async () => {
-    // Seed one of each meaningful source so the response shape covers them.
+    // Seed a DIFFERENT number of each known source, so a swapped slug fails as well as a missed one.
+    const seeded = { 'soft-prompt': 1, recapture: 2, pushsubscriptionchange: 3, import: 4 } as const;
+    const sources = Object.keys(seeded) as Array<keyof typeof seeded>;
     const portal = uniquePortal('source-mix');
     async function makeRecord(source: string) {
       const sub = await prisma.subscriber.create({
@@ -317,25 +320,29 @@ describe('GET /api/metrics', () => {
         data: { type: 'SUBSCRIBED', subscriberId: sub.id, meta: { source } },
       });
     }
-    const beforeRes = await request(app)
-      .get('/api/metrics')
-      .set('Authorization', `Bearer ${process.env.ADMIN_TOKEN}`);
-    const before = beforeRes.body.subscribersBySource;
+    // The figure is site-wide and other suites change it in parallel, so never "before + n": compare the route with a
+    // direct count taken in a window where nothing moved (see quiescentCounts.ts) — once before seeding and once after,
+    // so a cached / stale answer fails too.
+    const bySource = () =>
+      quiescentSourceCounts(sources, async () => {
+        const res = await request(app).get('/api/metrics').set('Authorization', `Bearer ${process.env.ADMIN_TOKEN}`);
+        expect(res.status).toBe(200);
+        return res.body.subscribersBySource;
+      });
+    const before = await bySource();
+    expect(before.reported).toEqual(before.direct);
 
-    await makeRecord('soft-prompt');
-    await makeRecord('recapture');
-    await makeRecord('pushsubscriptionchange');
-    await makeRecord('import');
+    for (const s of sources) for (let i = 0; i < seeded[s]; i++) await makeRecord(s);
 
-    const afterRes = await request(app)
-      .get('/api/metrics')
-      .set('Authorization', `Bearer ${process.env.ADMIN_TOKEN}`);
-    expect(afterRes.status).toBe(200);
-    const after = afterRes.body.subscribersBySource;
-    expect(after['soft-prompt']).toBe(before['soft-prompt'] + 1);
-    expect(after['recapture']).toBe(before['recapture'] + 1);
-    expect(after['pushsubscriptionchange']).toBe(before['pushsubscriptionchange'] + 1);
-    expect(after['import']).toBe(before['import'] + 1);
+    const { direct, reported } = await bySource();
+    expect(reported).toEqual(direct);
+    for (const s of sources) {
+      const ours = await prisma.event.count({
+        where: { type: 'SUBSCRIBED', subscriber: { portal }, meta: { path: ['source'], equals: s } },
+      });
+      expect(ours).toBe(seeded[s]);
+      expect(direct[s]).toBeGreaterThanOrEqual(seeded[s]);
+    }
   });
 
   it('reports deliveryRate from SENT and FAILED event counts', async () => {
@@ -417,11 +424,16 @@ describe('GET /api/metrics', () => {
   });
 
   it('funnel.subscribed only counts SUBSCRIBED events with meta.source = "soft-prompt"', async () => {
-    const before = await request(app)
-      .get('/api/metrics')
-      .set('Authorization', `Bearer ${process.env.ADMIN_TOKEN}`);
-    expect(before.status).toBe(200);
-    const beforeSubscribed = before.body.funnel.subscribed as number;
+    // Site-wide, moved by other suites in parallel: compare with a direct soft-prompt count from a quiet window
+    // (quiescentCounts.ts), before and after, never "after - before".
+    const funnel = () =>
+      quiescentSourceCounts(['soft-prompt'], async () => {
+        const res = await request(app).get('/api/metrics').set('Authorization', `Bearer ${process.env.ADMIN_TOKEN}`);
+        expect(res.status).toBe(200);
+        return { 'soft-prompt': res.body.funnel.subscribed as number };
+      });
+    const before = await funnel();
+    expect(before.reported).toEqual(before.direct);
 
     const subSoftPrompt = await prisma.subscriber.create({
       data: {
@@ -452,13 +464,8 @@ describe('GET /api/metrics', () => {
       data: { type: 'SUBSCRIBED', subscriberId: subRecapture.id, meta: { source: 'recapture' } },
     });
 
-    const after = await request(app)
-      .get('/api/metrics')
-      .set('Authorization', `Bearer ${process.env.ADMIN_TOKEN}`);
-    expect(after.status).toBe(200);
-    const afterSubscribed = after.body.funnel.subscribed as number;
-    // Only the soft-prompt row should count toward the funnel. The recapture row
-    // is excluded.
-    expect(afterSubscribed - beforeSubscribed).toBe(1);
+    // Only the soft-prompt row counts toward the funnel; the recapture row would make it exceed the direct count.
+    const after = await funnel();
+    expect(after.reported).toEqual(after.direct);
   });
 });

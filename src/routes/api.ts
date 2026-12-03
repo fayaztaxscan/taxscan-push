@@ -25,8 +25,9 @@ import {
   validateSurfacesBackfill,
 } from '../services/surfacesBackfill';
 import { lastReportEmailRun, sendScheduledReport } from '../services/reportScheduler';
-import { lastBackupRun } from '../services/backup';
+import { backupStatus } from '../services/backup';
 import { isUrlDeadDefault, pendingQueue } from '../services/pacer';
+import { PENDING_REVIEW_WHERE } from '../services/reviewQueue';
 import { isQuietHours, nextAllowedAt } from '../lib/quietHours';
 import { isAllowedPushUrl } from '../lib/urlAllowlist';
 import { makePublicLimiter } from '../lib/rateLimit';
@@ -93,8 +94,13 @@ const PromptMetaSchema = z
     device: z.enum(['mobile', 'desktop']).optional(),
     landing: z.boolean().optional(),
     variant: z.enum(['v1', 'v2']).optional(),
-    trigger: z.enum(['second-page', 'dwell', 'scroll', 'manual']).optional(),
+    // 'button' = the site's own "Get alerts" button, through TaxscanPush.openAlerts() (brief 2026-12-03-prompt-second-chance).
+    trigger: z.enum(['second-page', 'dwell', 'scroll', 'manual', 'button']).optional(),
     how: z.enum(['no', 'close', 'escape']).optional(),
+    // 'second' = the card shown the 1-day "second chance" after an ignored browser prompt (SOFT_PROMPT_SECOND_CHANCE).
+    chance: z.enum(['second']).optional(),
+    // How many times this browser has been shown the card, coarse on purpose: 1st, 2nd, 3rd or later. No id, no list of times.
+    asked: z.enum(['1', '2', '3+']).optional(),
   })
   .strict();
 const TrackSchema = z.object({
@@ -334,6 +340,7 @@ export function createApiRouter(
       vapidPublicKey: env.vapid.publicKey,
       promptVariant: env.softPrompt.v2 ? 'v2' : 'v1',
       promptRealScroll: env.softPrompt.realScroll,
+      promptSecondChance: env.softPrompt.secondChance,
     });
   });
 
@@ -505,7 +512,7 @@ export function createApiRouter(
     try {
       const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
       const items = await prisma.campaign.findMany({
-        where: { status: 'DRAFT', sendQueue: 'REVIEW', reviewedAt: null },
+        where: PENDING_REVIEW_WHERE,
         orderBy: { createdAt: 'desc' },
         take: limit,
         select: { id: true, title: true, body: true, url: true, authority: true, createdAt: true },
@@ -826,12 +833,11 @@ export function createApiRouter(
   // "no run at all" must read as a problem once the feature is switched on.
   router.get('/backup-status', requireBearerOrUser(), async (_req, res, next) => {
     try {
-      if (!env.backup.enabled) return res.json({ enabled: false, lastRun: null, overdue: false });
-      const run = await lastBackupRun();
-      // Daily schedule, so two consecutive misses is the signal — short enough
-      // to be actionable, long enough not to cry wolf over one blip.
-      const staleAfterMs = 50 * 60 * 60 * 1000;
-      const overdue = !run || Date.now() - run.ranAt.getTime() > staleAfterMs;
+      // Daily schedule, so two consecutive misses (50 h) is the signal — short enough
+      // to be actionable, long enough not to cry wolf over one blip. One rule, in backupStatus().
+      const st = await backupStatus();
+      if (!st.enabled) return res.json({ enabled: false, lastRun: null, overdue: false });
+      const { overdue, lastRun: run } = st;
       return res.json({
         enabled: true,
         overdue,

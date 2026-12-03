@@ -46,7 +46,7 @@ async function onSubmit() {
   submitting.value = true;
   try {
     await acceptInvite(token.value, password.value);
-    router.push('/dashboard');
+    router.push('/today');
   } catch (e) {
     error.value = e instanceof AuthError ? e.message : 'Could not accept the invitation.';
   } finally {
