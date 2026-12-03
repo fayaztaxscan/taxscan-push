@@ -225,6 +225,7 @@ describe('6. roles and the flag', () => {
     const me = await request(loginApp).get('/api/auth/me').set('Cookie', adminCookie);
     expect(me.body.features).toEqual({
       whatsappQueue: env.whatsapp.queueEnabled,
+      whatsappPremium: env.whatsapp.premiumEnabled, // brief 2026-12-03-whatsapp-premium-group
       linkedinPosting: env.linkedin.enabled,
       facebookPosting: env.facebook.enabled,
       telegramPosting: telegramActive(), // brief 2026-11-09-telegram-channel: on only when the flag AND all four variables are valid

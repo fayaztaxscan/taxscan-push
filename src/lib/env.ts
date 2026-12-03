@@ -905,8 +905,11 @@ export const env = {
   },
   // WhatsApp channel queue (brief 2026-11-02): a screen listing pushed articles as ready-to-copy posts. Default off = 404.
   // nudgeEnabled: a 5-minute tick that tells opted-in staff devices when articles are waiting for WhatsApp (needs queueEnabled).
+  // premiumEnabled (brief 2026-12-03-whatsapp-premium-group): the "Premium group" screen, every article captured in the last 48 h as a
+  // ready post for the paid readers' WhatsApp groups. Its own switch, independent of queueEnabled. Default off = 404 on both endpoints.
   whatsapp: {
     queueEnabled: process.env.WHATSAPP_QUEUE_ENABLED === 'true',
+    premiumEnabled: process.env.WHATSAPP_PREMIUM_ENABLED === 'true',
     nudgeEnabled: process.env.WHATSAPP_NUDGE_ENABLED === 'true',
     // From this time every push (article, course, product) is its own row; null = today's rule (one row per article). Never move it earlier.
     allPushesFrom: parseAllPushesFrom(process.env, WHATSAPP_ALL_PUSHES_FROM_VAR).at as Date | null,

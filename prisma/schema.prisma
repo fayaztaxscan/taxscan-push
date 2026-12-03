@@ -217,12 +217,13 @@ model User {
   updatedAt             DateTime  @updatedAt
   lastLoginAt           DateTime?
 
-  sessions      UserSession[]
-  auditLogs     AuditLog[]
-  campaigns     Campaign[]
-  invitesSent   UserInvite[]            @relation("InvitesSent")
-  pushDevices   StaffPushSubscription[]
-  whatsappPosts WhatsAppPost[]
+  sessions           UserSession[]
+  auditLogs          AuditLog[]
+  campaigns          Campaign[]
+  invitesSent        UserInvite[]            @relation("InvitesSent")
+  pushDevices        StaffPushSubscription[]
+  whatsappPosts      WhatsAppPost[]
+  whatsappGroupPosts WhatsAppGroupPost[]
 }
 
 // A staff member's own browser or phone, opted in from the admin ("Notify me on
@@ -960,6 +961,21 @@ model WhatsAppPost {
   createdAt     DateTime           @default(now())
 
   @@unique([portal, articleKey])
+}
+
+/// The WhatsApp "Premium group" list's marks (brief 2026-12-03-whatsapp-premium-group): who marked an article Posted / Skipped.
+/// One row per ARTICLE (`articleKey()`, the same key as WhatsAppPost's article rows). To do = no row (an undo deletes it). A
+/// short-lived working list (the last 48 hours of captures), shared by the whole team; deliberately NOT in the R2 backup.
+model WhatsAppGroupPost {
+  id            String             @id @default(cuid())
+  articleKey    String             @unique
+  /// The article's earliest captured campaign in the list when it was marked.
+  campaignId    String
+  status        WhatsAppPostStatus
+  actedByUserId String?
+  actedBy       User?              @relation(fields: [actedByUserId], references: [id], onDelete: SetNull)
+  actedAt       DateTime
+  createdAt     DateTime           @default(now())
 }
 
 enum LinkedInPostStatus {

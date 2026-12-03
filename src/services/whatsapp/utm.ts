@@ -10,6 +10,8 @@ import { withSocialUtm } from '../social/utm';
 export const WA_UTM_SOURCE = 'taxscan-whatsapp';
 export const WA_UTM_MEDIUM = 'social';
 export const WA_UTM_CAMPAIGN = 'whatsapp-channel';
+/** The "Premium group" list's campaign (brief 2026-12-03-whatsapp-premium-group): same source and medium, so GA4 can split the two lists. */
+export const WA_PREMIUM_UTM_CAMPAIGN = 'whatsapp-premium';
 
 /**
  * The article URL with our UTMs SET, never duplicated (the shared helper does it; WhatsApp and LinkedIn build links the
@@ -17,4 +19,9 @@ export const WA_UTM_CAMPAIGN = 'whatsapp-channel';
  */
 export function withWhatsAppUtm(url: string, content: string): string {
   return withSocialUtm(url, { source: WA_UTM_SOURCE, medium: WA_UTM_MEDIUM, campaign: WA_UTM_CAMPAIGN, content });
+}
+
+/** The same, for a post in the paid readers' WhatsApp groups: `utm_campaign=whatsapp-premium`. */
+export function withWhatsAppPremiumUtm(url: string, content: string): string {
+  return withSocialUtm(url, { source: WA_UTM_SOURCE, medium: WA_UTM_MEDIUM, campaign: WA_PREMIUM_UTM_CAMPAIGN, content });
 }
