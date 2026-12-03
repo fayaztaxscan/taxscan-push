@@ -209,6 +209,127 @@ describe('SDK second chance, times asked and the button entry (brief 2026-12-03-
   });
 });
 
+/**
+ * The SDK's real boot (init + `ready`) in a sandbox with a stub DOM: records the window listeners and timers that arming
+ * adds, every fetch the SDK makes, and what it appends to <body>. Timers are recorded, never run. A later page of the visit
+ * (pages counter already 1), so both variants arm second-page + dwell + scroll.
+ */
+function bootSdk(opts: { permission: string; config: Record<string, unknown> }) {
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'taxscan-push.js'), 'utf8');
+  const noop = () => undefined;
+  const store = (init: Record<string, string> = {}) => {
+    const m = new Map(Object.entries(init));
+    return { getItem: (k: string) => (m.has(k) ? m.get(k)! : null), setItem: (k: string, v: string) => void m.set(k, String(v)), removeItem: (k: string) => void m.delete(k) };
+  };
+  const el = (): Record<string, unknown> => ({
+    classList: { add: noop, remove: noop }, style: {}, innerHTML: '', textContent: '',
+    setAttribute: noop, getAttribute: () => null, addEventListener: noop, removeEventListener: noop, appendChild: noop,
+    querySelector: () => el(), querySelectorAll: () => [], focus: noop, remove: noop,
+  });
+  const windowListeners: string[] = [];
+  const timers: number[] = [];
+  const fetches: { url: string; body: Record<string, unknown> | null }[] = [];
+  const appended: unknown[] = [];
+  const subscribed: unknown[] = [];
+  const registration = {
+    pushManager: {
+      getSubscription: () => Promise.resolve(null),
+      subscribe: (o: unknown) => { subscribed.push(o); return Promise.resolve({ toJSON: () => ({ endpoint: 'https://push.example/x' }) }); },
+    },
+  };
+  const sandbox: Record<string, unknown> = {
+    console: { log: noop, warn: noop, error: noop },
+    setTimeout: (_fn: unknown, ms: number) => { timers.push(ms); return timers.length; }, clearTimeout: noop,
+    Promise, URL, JSON, Date, Math, Object, Array, String, Number, Boolean, RegExp, Error, Uint8Array,
+    atob: (s: string) => Buffer.from(s, 'base64').toString('binary'),
+    __TAXSCAN_PUSH_TESTS_ENABLE__: true,
+    TAXSCAN_PUSH_CONFIG: { apiBase: 'http://localhost:3000', ...opts.config },
+    PushManager: function () {},
+    Notification: { permission: opts.permission, requestPermission: () => Promise.resolve('default') },
+    navigator: { userAgent: 'jest', serviceWorker: { register: () => Promise.resolve(registration), ready: Promise.resolve(registration) } },
+    document: {
+      readyState: 'complete', visibilityState: 'visible', addEventListener: noop, removeEventListener: noop,
+      getElementById: () => null, createElement: () => el(), head: el(), activeElement: null,
+      body: { appendChild: (x: unknown) => void appended.push(x) },
+      documentElement: { scrollTop: 0, clientHeight: 800, scrollHeight: 4000 },
+    },
+    location: { origin: 'http://localhost:3000' },
+    localStorage: store(),
+    sessionStorage: store({ txn_push_pages: '1' }),
+    requestAnimationFrame: noop,
+    innerWidth: 1280,
+    addEventListener: (name: string) => void windowListeners.push(name),
+    removeEventListener: noop,
+    fetch: (url: string, init?: { body?: string }) => {
+      fetches.push({ url, body: init?.body ? JSON.parse(init.body) : null });
+      const json = url.endsWith('/api/config')
+        ? { vapidPublicKey: 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U', promptVariant: 'v2' }
+        : {};
+      return Promise.resolve({ json: () => Promise.resolve(json) });
+    },
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(src, sandbox);
+  const hook = sandbox.__taxscanPushTest__ as { boot: () => void };
+  const api = sandbox.TaxscanPush as { openAlerts: () => Promise<string> };
+  const tracked = (type: string) => fetches.filter((f) => f.url.endsWith('/api/track') && f.body?.type === type);
+  const settle = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
+  return { hook, api, windowListeners, timers, fetches, appended, subscribed, tracked, settle };
+}
+
+describe('SDK autoPrompt: false (brief 2026-12-03-sdk-auto-prompt-off)', () => {
+  it('default (key absent) arms the automatic card as before: scroll listener + second-page and dwell timers', async () => {
+    const sb = bootSdk({ permission: 'default', config: {} });
+    sb.hook.boot();
+    await sb.settle();
+    expect(sb.windowListeners).toContain('scroll');
+    expect(sb.timers).toEqual(expect.arrayContaining([2000, 30000]));
+  });
+
+  it('only the exact value false switches it off: "false", 0 and null still arm', async () => {
+    for (const v of ['false', 0, null]) {
+      const sb = bootSdk({ permission: 'default', config: { autoPrompt: v } });
+      sb.hook.boot();
+      await sb.settle();
+      expect(sb.windowListeners).toContain('scroll');
+    }
+  });
+
+  it('autoPrompt: false arms nothing and shows nothing on its own', async () => {
+    const sb = bootSdk({ permission: 'default', config: { autoPrompt: false } });
+    sb.hook.boot();
+    await sb.settle();
+    expect(sb.windowListeners).not.toContain('scroll');
+    expect(sb.timers).toEqual([]);
+    expect(sb.tracked('PROMPT_SHOWN')).toHaveLength(0);
+    expect(sb.appended).toHaveLength(0);
+  });
+
+  it('autoPrompt: false — openAlerts() still answers "shown", puts the card on screen and tracks trigger "button"', async () => {
+    const sb = bootSdk({ permission: 'default', config: { autoPrompt: false } });
+    sb.hook.boot();
+    await expect(sb.api.openAlerts()).resolves.toBe('shown');
+    expect(sb.appended).toHaveLength(1);
+    const shown = sb.tracked('PROMPT_SHOWN');
+    expect(shown).toHaveLength(1);
+    expect((shown[0].body!.meta as Record<string, unknown>).trigger).toBe('button');
+    expect(sb.windowListeners).not.toContain('scroll');
+  });
+
+  it('autoPrompt: false on a granted browser still runs the silent recapture', async () => {
+    const sb = bootSdk({ permission: 'granted', config: { autoPrompt: false } });
+    sb.hook.boot();
+    await sb.settle();
+    expect(sb.subscribed).toHaveLength(1);
+    const sub = sb.fetches.filter((f) => f.url.endsWith('/api/subscribe'));
+    expect(sub).toHaveLength(1);
+    expect(sub[0].body!.source).toBe('recapture');
+    expect(sb.tracked('PROMPT_SHOWN')).toHaveLength(0);
+    await expect(sb.api.openAlerts()).resolves.toBe('already_on');
+  });
+});
+
 describe('funnel tracking API', () => {
   const app = createApp();
   const created: string[] = [];
