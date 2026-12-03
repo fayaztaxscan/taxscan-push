@@ -1,0 +1,888 @@
+[
+  {
+    "group": "",
+    "id": "0",
+    "name": "ON server: /api/config has promptVariant \"v2\" and promptSecondChance true",
+    "ok": true,
+    "observed": {
+      "promptVariant": "v2",
+      "promptSecondChance": true
+    }
+  },
+  {
+    "group": "Flag ON (SOFT_PROMPT_SECOND_CHANCE=true)",
+    "id": "1a",
+    "name": "first card: shown, trigger second-page, asked 1, no chance, no line",
+    "ok": true,
+    "observed": {
+      "device": "mobile",
+      "landing": false,
+      "variant": "v2",
+      "asked": "1",
+      "trigger": "second-page"
+    }
+  },
+  {
+    "group": "Flag ON (SOFT_PROMPT_SECOND_CHANCE=true)",
+    "id": "1b",
+    "name": "Allow + browser answers default: PROMPT_ALLOW_CLICKED then PROMPT_IGNORED, no chance on this card",
+    "ok": true,
+    "observed": {
+      "types": [
+        "PROMPT_ALLOW_CLICKED",
+        "PROMPT_IGNORED"
+      ],
+      "asked": [
+        "1",
+        "1"
+      ]
+    }
+  },
+  {
+    "group": "Flag ON (SOFT_PROMPT_SECOND_CHANCE=true)",
+    "id": "1b",
+    "name": "dismissal = about 1 day with kind \"ignored\"; marker txn_push_second_chance = \"pending\"",
+    "ok": true,
+    "observed": {
+      "dismissal": "{days:1.000,kind:ignored}",
+      "marker": "pending"
+    }
+  },
+  {
+    "group": "Flag ON (SOFT_PROMPT_SECOND_CHANCE=true)",
+    "id": "1c",
+    "name": "after the dismissal expires the next automatic card shows WITH the line",
+    "ok": true,
+    "observed": {
+      "line": "Finish turning on alerts. Tap the button, then choose Allow."
+    }
+  },
+  {
+    "group": "Flag ON (SOFT_PROMPT_SECOND_CHANCE=true)",
+    "id": "1c",
+    "name": "its SHOWN carries chance \"second\", asked \"2\"; marker -> \"used\" as soon as it is shown",
+    "ok": true,
+    "observed": {
+      "meta": {
+        "device": "mobile",
+        "landing": false,
+        "variant": "v2",
+        "asked": "2",
+        "chance": "second",
+        "trigger": "second-page"
+      },
+      "marker": "used"
+    }
+  },
+  {
+    "group": "Flag ON (SOFT_PROMPT_SECOND_CHANCE=true)",
+    "id": "1c",
+    "name": "dialog aria-describedby names both the sub-line and the second-chance line",
+    "ok": true,
+    "observed": "txnpush-desc-1796294949507 txnpush-second-1796294949507"
+  },
+  {
+    "group": "Flag ON (SOFT_PROMPT_SECOND_CHANCE=true)",
+    "id": "1c",
+    "name": "every event of the second-chance card (SHOWN, ALLOW_CLICKED, IGNORED) has chance \"second\" and asked \"2\"",
+    "ok": true,
+    "observed": {
+      "types": [
+        "PROMPT_SHOWN",
+        "PROMPT_ALLOW_CLICKED",
+        "PROMPT_IGNORED"
+      ],
+      "chance": [
+        "second",
+        "second",
+        "second"
+      ],
+      "asked": [
+        "2",
+        "2",
+        "2"
+      ]
+    }
+  },
+  {
+    "group": "Flag ON (SOFT_PROMPT_SECOND_CHANCE=true)",
+    "id": "1d",
+    "name": "second ignore: dismissal = about 7 days, no kind; marker stays \"used\"",
+    "ok": true,
+    "observed": {
+      "dismissal": "{days:7.000,kind:none}",
+      "marker": "used"
+    }
+  },
+  {
+    "group": "Flag ON (SOFT_PROMPT_SECOND_CHANCE=true)",
+    "id": "1d",
+    "name": "the next card has NO line and no chance, asked \"3+\"",
+    "ok": true,
+    "observed": {
+      "device": "mobile",
+      "landing": false,
+      "variant": "v2",
+      "asked": "3+",
+      "trigger": "second-page"
+    }
+  },
+  {
+    "group": "Flag ON (SOFT_PROMPT_SECOND_CHANCE=true)",
+    "id": "1d",
+    "name": "a third ignore still waits 7 days (no new short wait), no chance anywhere on card 3, asked stays \"3+\"",
+    "ok": true,
+    "observed": {
+      "dismissal": "{days:7.000,kind:none}",
+      "asked": [
+        "3+",
+        "3+",
+        "3+"
+      ]
+    }
+  },
+  {
+    "group": "Flag ON (SOFT_PROMPT_SECOND_CHANCE=true)",
+    "id": "1e",
+    "name": "second-chance card ending \"granted\": events SHOWN > ALLOW_CLICKED > ACCEPTED all with chance \"second\", asked \"2\"",
+    "ok": true,
+    "observed": {
+      "types": [
+        "PROMPT_SHOWN",
+        "PROMPT_ALLOW_CLICKED",
+        "PROMPT_ACCEPTED"
+      ],
+      "chance": [
+        "second",
+        "second",
+        "second"
+      ]
+    }
+  },
+  {
+    "group": "Flag ON (SOFT_PROMPT_SECOND_CHANCE=true)",
+    "id": "1e",
+    "name": "second-chance card ending \"denied\": events SHOWN > ALLOW_CLICKED > BLOCKED all with chance \"second\", asked \"2\"",
+    "ok": true,
+    "observed": {
+      "types": [
+        "PROMPT_SHOWN",
+        "PROMPT_ALLOW_CLICKED",
+        "PROMPT_BLOCKED"
+      ],
+      "chance": [
+        "second",
+        "second",
+        "second"
+      ]
+    }
+  },
+  {
+    "group": "Flag ON (SOFT_PROMPT_SECOND_CHANCE=true)",
+    "id": "1e",
+    "name": "... and its dismissal is about 7 days, no kind; marker \"used\"",
+    "ok": true,
+    "observed": {
+      "dismissal": "{days:7.000,kind:none}",
+      "marker": "used"
+    }
+  },
+  {
+    "group": "Flag ON (SOFT_PROMPT_SECOND_CHANCE=true)",
+    "id": "1e",
+    "name": "second-chance card ending \"no\": events SHOWN > DECLINED all with chance \"second\", asked \"2\"",
+    "ok": true,
+    "observed": {
+      "types": [
+        "PROMPT_SHOWN",
+        "PROMPT_DECLINED"
+      ],
+      "chance": [
+        "second",
+        "second"
+      ],
+      "how": "no"
+    }
+  },
+  {
+    "group": "Flag ON (SOFT_PROMPT_SECOND_CHANCE=true)",
+    "id": "1e",
+    "name": "... and its dismissal is about 7 days, no kind; marker \"used\"",
+    "ok": true,
+    "observed": {
+      "dismissal": "{days:7.000,kind:none}",
+      "marker": "used"
+    }
+  },
+  {
+    "group": "Flag ON (SOFT_PROMPT_SECOND_CHANCE=true)",
+    "id": "1e",
+    "name": "second-chance card ending \"close\": events SHOWN > DECLINED all with chance \"second\", asked \"2\"",
+    "ok": true,
+    "observed": {
+      "types": [
+        "PROMPT_SHOWN",
+        "PROMPT_DECLINED"
+      ],
+      "chance": [
+        "second",
+        "second"
+      ],
+      "how": "close"
+    }
+  },
+  {
+    "group": "Flag ON (SOFT_PROMPT_SECOND_CHANCE=true)",
+    "id": "1e",
+    "name": "... and its dismissal is about 7 days, no kind; marker \"used\"",
+    "ok": true,
+    "observed": {
+      "dismissal": "{days:7.000,kind:none}",
+      "marker": "used"
+    }
+  },
+  {
+    "group": "Flag ON (SOFT_PROMPT_SECOND_CHANCE=true)",
+    "id": "1e",
+    "name": "second-chance card ending \"escape\": events SHOWN > DECLINED all with chance \"second\", asked \"2\"",
+    "ok": true,
+    "observed": {
+      "types": [
+        "PROMPT_SHOWN",
+        "PROMPT_DECLINED"
+      ],
+      "chance": [
+        "second",
+        "second"
+      ],
+      "how": "escape"
+    }
+  },
+  {
+    "group": "Flag ON (SOFT_PROMPT_SECOND_CHANCE=true)",
+    "id": "1e",
+    "name": "... and its dismissal is about 7 days, no kind; marker \"used\"",
+    "ok": true,
+    "observed": {
+      "dismissal": "{days:7.000,kind:none}",
+      "marker": "used"
+    }
+  },
+  {
+    "group": "Flag ON: our own No / x / Esc and a browser Block keep 7 days",
+    "id": "3",
+    "name": "flag on, No thanks: PROMPT_DECLINED how=no, dismissal about 7 days no kind, marker unchanged (null)",
+    "ok": true,
+    "observed": {
+      "how": "no",
+      "dismissal": "{days:7.000,kind:none}",
+      "marker": null
+    }
+  },
+  {
+    "group": "Flag ON: our own No / x / Esc and a browser Block keep 7 days",
+    "id": "3",
+    "name": "flag on, x: PROMPT_DECLINED how=close, dismissal about 7 days no kind, marker unchanged (null)",
+    "ok": true,
+    "observed": {
+      "how": "close",
+      "dismissal": "{days:7.000,kind:none}",
+      "marker": null
+    }
+  },
+  {
+    "group": "Flag ON: our own No / x / Esc and a browser Block keep 7 days",
+    "id": "3",
+    "name": "flag on, Esc: PROMPT_DECLINED how=escape, dismissal about 7 days no kind, marker unchanged (null)",
+    "ok": true,
+    "observed": {
+      "how": "escape",
+      "dismissal": "{days:7.000,kind:none}",
+      "marker": null
+    }
+  },
+  {
+    "group": "Flag ON: our own No / x / Esc and a browser Block keep 7 days",
+    "id": "3",
+    "name": "flag on, browser says denied: PROMPT_BLOCKED, dismissal about 7 days no kind, marker null",
+    "ok": true,
+    "observed": {
+      "types": [
+        "PROMPT_ALLOW_CLICKED",
+        "PROMPT_BLOCKED"
+      ],
+      "dismissal": "{days:7.000,kind:none}",
+      "marker": null
+    }
+  },
+  {
+    "group": "Flag ON: our own No / x / Esc and a browser Block keep 7 days",
+    "id": "3",
+    "name": "a blocked browser (permission denied) never gets the card again, even once the wait is over",
+    "ok": true,
+    "observed": {
+      "cardsAfterReload": 0,
+      "permission": "denied"
+    }
+  },
+  {
+    "group": "openAlerts()",
+    "id": "5a",
+    "name": "inside a 7-day wait (+ marker \"pending\") the automatic card stays away",
+    "ok": true,
+    "observed": {
+      "cards": 0
+    }
+  },
+  {
+    "group": "openAlerts()",
+    "id": "5a",
+    "name": "openAlerts() resolves \"shown\"; our card is visible",
+    "ok": true,
+    "observed": {
+      "result": "shown",
+      "visible": true
+    }
+  },
+  {
+    "group": "openAlerts()",
+    "id": "5a",
+    "name": "SHOWN event trigger \"button\", no chance, no line, marker stays \"pending\"",
+    "ok": true,
+    "observed": {
+      "meta": {
+        "device": "mobile",
+        "landing": false,
+        "variant": "v2",
+        "asked": "2",
+        "trigger": "button"
+      },
+      "lines": 0,
+      "marker": "pending"
+    }
+  },
+  {
+    "group": "openAlerts()",
+    "id": "5a",
+    "name": "closing the button-opened card: DECLINED keeps trigger \"button\"",
+    "ok": true,
+    "observed": {
+      "device": "mobile",
+      "landing": false,
+      "variant": "v2",
+      "asked": "2",
+      "trigger": "button",
+      "how": "close"
+    }
+  },
+  {
+    "group": "openAlerts()",
+    "id": "5a",
+    "name": "bonus: the \"pending\" marker was not used up by the button, so the next automatic card DOES carry the line",
+    "ok": true,
+    "observed": {
+      "device": "mobile",
+      "landing": false,
+      "variant": "v2",
+      "asked": "3+",
+      "chance": "second",
+      "trigger": "second-page"
+    }
+  },
+  {
+    "group": "openAlerts()",
+    "id": "5b",
+    "name": "permission granted: openAlerts() resolves \"already_on\", no card, no PROMPT event",
+    "ok": true,
+    "observed": {
+      "result": "already_on",
+      "promptEvents": 0
+    }
+  },
+  {
+    "group": "openAlerts()",
+    "id": "5c",
+    "name": "permission denied: openAlerts() resolves \"blocked\", no card, no PROMPT event",
+    "ok": true,
+    "observed": {
+      "result": "blocked"
+    }
+  },
+  {
+    "group": "openAlerts()",
+    "id": "5d",
+    "name": "no Notification API: openAlerts() exists and resolves \"unsupported\"",
+    "ok": true,
+    "observed": {
+      "result": "unsupported"
+    }
+  },
+  {
+    "group": "openAlerts()",
+    "id": "5d",
+    "name": "no serviceWorker support: resolves \"unsupported\"",
+    "ok": true,
+    "observed": {
+      "result": "unsupported",
+      "hasSW": false
+    }
+  },
+  {
+    "group": "openAlerts()",
+    "id": "5d",
+    "name": "bonus: the worker cannot register (blocked): openAlerts() resolves \"unsupported\", no card",
+    "ok": true,
+    "observed": {
+      "result": "unsupported"
+    }
+  },
+  {
+    "group": "openAlerts()",
+    "id": "5e",
+    "name": "two quick calls (straight after load): both resolve \"shown\", ONE card, ONE SHOWN event",
+    "ok": true,
+    "observed": {
+      "results": [
+        "shown",
+        "shown"
+      ],
+      "cards": 1,
+      "shownEvents": 1,
+      "trigger": "button"
+    }
+  },
+  {
+    "group": "openAlerts()",
+    "id": "5e",
+    "name": "a third call while the card is open: \"shown\", still one card and one SHOWN",
+    "ok": true,
+    "observed": {
+      "result": "shown"
+    }
+  },
+  {
+    "group": "openAlerts()",
+    "id": "5e",
+    "name": "bonus: while the browser's own prompt is open, openAlerts() adds no second card",
+    "ok": true,
+    "observed": {
+      "result": "shown",
+      "cards": 0
+    }
+  },
+  {
+    "group": "Screenshots: the second-chance line (flag ON)",
+    "id": "8",
+    "name": "390-v2-second-chance: line present, variant v2, <= 2 lines, buttons on screen, no clipping",
+    "ok": true,
+    "observed": {
+      "viewport": [
+        390,
+        844
+      ],
+      "cardTop": 616,
+      "cardBottom": 828,
+      "cardHeight": 212,
+      "yesBottom": 813,
+      "lines": 2,
+      "secondHeight": 52,
+      "secondOverflow": false,
+      "cardOverflow": false,
+      "pageOverflowX": false,
+      "headLines": 1,
+      "subLines": 2,
+      "text": "Finish turning on alerts. Tap the button, then choose Allow.",
+      "contrast": 14.05
+    }
+  },
+  {
+    "group": "Screenshots: the second-chance line (flag ON)",
+    "id": "8",
+    "name": "line contrast >= 4.5:1 (AA)",
+    "ok": true,
+    "observed": {
+      "ratio": 14.05,
+      "color": "rgb(11, 37, 69)",
+      "background": "rgb(241, 245, 249)",
+      "font": "13px/500"
+    }
+  },
+  {
+    "group": "Screenshots: the second-chance line (flag ON)",
+    "id": "8",
+    "name": "390-v1-second-chance: line present, variant v1, <= 2 lines, buttons on screen, no clipping",
+    "ok": true,
+    "observed": {
+      "viewport": [
+        390,
+        844
+      ],
+      "cardTop": 504,
+      "cardBottom": 828,
+      "cardHeight": 324,
+      "yesBottom": 813,
+      "lines": 2,
+      "secondHeight": 52,
+      "secondOverflow": false,
+      "cardOverflow": false,
+      "pageOverflowX": false,
+      "headLines": 2,
+      "subLines": 2,
+      "text": "Finish turning on alerts. Tap the button, then choose Allow.",
+      "contrast": 14.05
+    }
+  },
+  {
+    "group": "Screenshots: the second-chance line (flag ON)",
+    "id": "8",
+    "name": "360-v2-second-chance: line present, variant v2, <= 2 lines, buttons on screen, no clipping",
+    "ok": true,
+    "observed": {
+      "viewport": [
+        360,
+        640
+      ],
+      "cardTop": 367,
+      "cardBottom": 624,
+      "cardHeight": 257,
+      "yesBottom": 609,
+      "lines": 2,
+      "secondHeight": 52,
+      "secondOverflow": false,
+      "cardOverflow": false,
+      "pageOverflowX": false,
+      "headLines": 2,
+      "subLines": 3,
+      "text": "Finish turning on alerts. Tap the button, then choose Allow.",
+      "contrast": 14.05
+    }
+  },
+  {
+    "group": "Screenshots: the second-chance line (flag ON)",
+    "id": "8",
+    "name": "360-v1-second-chance: line present, variant v1, <= 2 lines, buttons on screen, no clipping",
+    "ok": true,
+    "observed": {
+      "viewport": [
+        360,
+        640
+      ],
+      "cardTop": 300,
+      "cardBottom": 624,
+      "cardHeight": 324,
+      "yesBottom": 609,
+      "lines": 2,
+      "secondHeight": 52,
+      "secondOverflow": false,
+      "cardOverflow": false,
+      "pageOverflowX": false,
+      "headLines": 2,
+      "subLines": 2,
+      "text": "Finish turning on alerts. Tap the button, then choose Allow.",
+      "contrast": 14.05
+    }
+  },
+  {
+    "group": "Screenshots: the second-chance line (flag ON)",
+    "id": "8",
+    "name": "1280-v2-second-chance: line present, variant v2, <= 2 lines, buttons on screen, no clipping",
+    "ok": true,
+    "observed": {
+      "viewport": [
+        1280,
+        800
+      ],
+      "cardTop": 572,
+      "cardBottom": 784,
+      "cardHeight": 212,
+      "yesBottom": 769,
+      "lines": 2,
+      "secondHeight": 52,
+      "secondOverflow": false,
+      "cardOverflow": false,
+      "pageOverflowX": false,
+      "headLines": 1,
+      "subLines": 2,
+      "text": "Finish turning on alerts. Tap the button, then choose Allow.",
+      "contrast": 14.05
+    }
+  },
+  {
+    "group": "Screenshots: the second-chance line (flag ON)",
+    "id": "8",
+    "name": "1280-v1-second-chance: line present, variant v1, <= 2 lines, buttons on screen, no clipping",
+    "ok": true,
+    "observed": {
+      "viewport": [
+        1280,
+        800
+      ],
+      "cardTop": 505,
+      "cardBottom": 784,
+      "cardHeight": 280,
+      "yesBottom": 769,
+      "lines": 2,
+      "secondHeight": 52,
+      "secondOverflow": false,
+      "cardOverflow": false,
+      "pageOverflowX": false,
+      "headLines": 1,
+      "subLines": 1,
+      "text": "Finish turning on alerts. Tap the button, then choose Allow.",
+      "contrast": 14.05
+    }
+  },
+  {
+    "group": "Screenshots: the second-chance line (flag ON)",
+    "id": "0",
+    "name": "OFF server: /api/config has promptSecondChance false",
+    "ok": true,
+    "observed": {
+      "promptSecondChance": false
+    }
+  },
+  {
+    "group": "Flag OFF (SOFT_PROMPT_SECOND_CHANCE=false)",
+    "id": "2",
+    "name": "flag off: Allow + browser default -> IGNORED; dismissal about 7 days, no kind; no marker written",
+    "ok": true,
+    "observed": {
+      "types": [
+        "PROMPT_ALLOW_CLICKED",
+        "PROMPT_IGNORED"
+      ],
+      "dismissal": "{days:7.000,kind:none}",
+      "marker": null
+    }
+  },
+  {
+    "group": "Flag OFF (SOFT_PROMPT_SECOND_CHANCE=false)",
+    "id": "2",
+    "name": "flag off: the next card has no line; no event anywhere has a \"chance\" key; marker still null",
+    "ok": true,
+    "observed": {
+      "events": 6,
+      "chanceKeys": 0
+    }
+  },
+  {
+    "group": "Flag OFF (SOFT_PROMPT_SECOND_CHANCE=false)",
+    "id": "2",
+    "name": "flag off: a second ignore is also 7 days",
+    "ok": true,
+    "observed": {
+      "dismissal": "{days:7.000,kind:none}"
+    }
+  },
+  {
+    "group": "Flag OFF (SOFT_PROMPT_SECOND_CHANCE=false)",
+    "id": "2",
+    "name": "flag off, 1280x800: the card shows with no line (device \"desktop\")",
+    "ok": true,
+    "observed": {
+      "device": "desktop",
+      "landing": false,
+      "variant": "v2",
+      "asked": "1",
+      "trigger": "second-page"
+    }
+  },
+  {
+    "group": "Times asked (flag off, so nothing else changes between cards)",
+    "id": "4",
+    "name": "card 1 (Allow, browser ignores): SHOWN > ALLOW_CLICKED > IGNORED all carry asked \"1\"",
+    "ok": true,
+    "observed": [
+      "1",
+      "1",
+      "1"
+    ]
+  },
+  {
+    "group": "Times asked (flag off, so nothing else changes between cards)",
+    "id": "4",
+    "name": "card 2 (No thanks): SHOWN > DECLINED all carry asked \"2\"",
+    "ok": true,
+    "observed": [
+      "2",
+      "2"
+    ]
+  },
+  {
+    "group": "Times asked (flag off, so nothing else changes between cards)",
+    "id": "4",
+    "name": "card 3 (Allow, browser blocks): SHOWN > ALLOW_CLICKED > BLOCKED all carry asked \"3+\"",
+    "ok": true,
+    "observed": [
+      "3+",
+      "3+",
+      "3+"
+    ]
+  },
+  {
+    "group": "Times asked (flag off, so nothing else changes between cards)",
+    "id": "4",
+    "name": "card 4 (Allow, browser grants): SHOWN > ALLOW_CLICKED > ACCEPTED all carry asked \"3+\"",
+    "ok": true,
+    "observed": [
+      "3+",
+      "3+",
+      "3+"
+    ]
+  },
+  {
+    "group": "Times asked (flag off, so nothing else changes between cards)",
+    "id": "4",
+    "name": "all six event types were exercised, and every one of the run's events carries a valid asked value",
+    "ok": true,
+    "observed": {
+      "types": [
+        "PROMPT_SHOWN",
+        "PROMPT_ALLOW_CLICKED",
+        "PROMPT_IGNORED",
+        "PROMPT_DECLINED",
+        "PROMPT_BLOCKED",
+        "PROMPT_ACCEPTED"
+      ],
+      "counter": "4"
+    }
+  },
+  {
+    "group": "Times asked (flag off, so nothing else changes between cards)",
+    "id": "4",
+    "name": "localStorage/sessionStorage throw on every call: the card still shows (first-page, scroll trigger) and SHOWN carries asked \"1\"",
+    "ok": true,
+    "observed": {
+      "visible": true,
+      "meta": {
+        "device": "mobile",
+        "landing": true,
+        "variant": "v2",
+        "asked": "1",
+        "trigger": "scroll"
+      }
+    }
+  },
+  {
+    "group": "Times asked (flag off, so nothing else changes between cards)",
+    "id": "4",
+    "name": "... Allow tapped: ALLOW_CLICKED + IGNORED still sent, asked \"1\", the dismissal write failing is swallowed",
+    "ok": true,
+    "observed": {
+      "types": [
+        "PROMPT_ALLOW_CLICKED",
+        "PROMPT_IGNORED"
+      ],
+      "asked": [
+        "1",
+        "1"
+      ]
+    }
+  },
+  {
+    "group": "Times asked (flag off, so nothing else changes between cards)",
+    "id": "4",
+    "name": "... no uncaught page error from the SDK",
+    "ok": true,
+    "observed": []
+  },
+  {
+    "group": "Times asked (flag off, so nothing else changes between cards)",
+    "id": "4",
+    "name": "bonus: with unusable storage, openAlerts() still opens the card (asked \"1\", trigger \"button\")",
+    "ok": true,
+    "observed": {
+      "result": "shown",
+      "meta": {
+        "device": "mobile",
+        "landing": true,
+        "variant": "v2",
+        "asked": "1",
+        "trigger": "button"
+      }
+    }
+  },
+  {
+    "group": "Existing behaviour unchanged (flag off, clean browser: committed SDK vs this one)",
+    "id": "6",
+    "name": "the card markup is byte-identical (ids normalised) between the committed SDK and this one",
+    "ok": true,
+    "observed": {
+      "equal": true,
+      "length": 607
+    }
+  },
+  {
+    "group": "Existing behaviour unchanged (flag off, clean browser: committed SDK vs this one)",
+    "id": "6",
+    "name": "the card renders pixel-identical at 390x844 @2x (and same initial focus)",
+    "ok": true,
+    "observed": {
+      "identical": true,
+      "bytes": [
+        203775,
+        203775
+      ],
+      "focus": "txnpush-yes"
+    }
+  },
+  {
+    "group": "Existing behaviour unchanged (flag off, clean browser: committed SDK vs this one)",
+    "id": "6",
+    "name": "same events, same order, same meta (apart from the new \"asked\")",
+    "ok": true,
+    "observed": {
+      "old": [
+        "PROMPT_SHOWN",
+        "PROMPT_ALLOW_CLICKED",
+        "PROMPT_IGNORED"
+      ],
+      "new": [
+        "PROMPT_SHOWN",
+        "PROMPT_ALLOW_CLICKED",
+        "PROMPT_IGNORED"
+      ]
+    }
+  },
+  {
+    "group": "Existing behaviour unchanged (flag off, clean browser: committed SDK vs this one)",
+    "id": "6",
+    "name": "same dismissal (about 7 days, no kind); new SDK adds only txn_push_asked to localStorage",
+    "ok": true,
+    "observed": {
+      "old": [
+        "txn_push_dismissed",
+        "txn_push_topics"
+      ],
+      "new": [
+        "txn_push_asked",
+        "txn_push_dismissed",
+        "txn_push_topics"
+      ]
+    }
+  },
+  {
+    "group": "Run-wide",
+    "id": "9",
+    "name": "every POST to /api/track answered 204 (the strict allow-list accepted every new value)",
+    "ok": true,
+    "observed": []
+  },
+  {
+    "group": "Run-wide",
+    "id": "9",
+    "name": "no request left localhost (non-local requests are aborted)",
+    "ok": true,
+    "observed": {
+      "abortedNonLocal": 0,
+      "hosts": []
+    }
+  },
+  {
+    "group": "Run-wide",
+    "id": "9",
+    "name": "no uncaught page error",
+    "ok": true,
+    "observed": []
+  }
+]

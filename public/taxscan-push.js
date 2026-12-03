@@ -15,6 +15,18 @@
     !('Notification' in window) ||
     typeof Notification.requestPermission !== 'function'
   ) {
+    // Nothing to run here, but the site's "Get alerts" button may still call TaxscanPush.openAlerts(): answer instead of throwing.
+    window.TaxscanPush = window.TaxscanPush || {
+      openAlerts: function () {
+        // The browsers that land here are the old ones: do not assume Promise exists.
+        if (typeof Promise === 'function') return Promise.resolve('unsupported');
+        return {
+          then: function (ok) {
+            return ok ? ok('unsupported') : undefined;
+          },
+        };
+      },
+    };
     return;
   }
 
@@ -64,6 +76,18 @@
   // scroll/dwell rules untouched. On = the scroll trigger needs real user input,
   // a real distance on a real-length page, and a visible tab.
   var promptRealScroll = false;
+  // SOFT_PROMPT_SECOND_CHANCE (via /api/config.promptSecondChance). Off = every dismissal waits cfg.dismissDays, as before.
+  var promptSecondChance = false;
+  // Per card, set when the card is shown and carried by every event of that card (see trackPrompt).
+  var cardAsked = '1'; // how many times this browser has been shown the card: '1' | '2' | '3+'
+  var cardChance = null; // 'second' on the card shown after an ignored browser prompt (flag on), else null
+  var cardOpen = false; // our card is on screen right now
+  var permissionPending = false; // the browser's own prompt is open (we are waiting for its answer)
+  // Resolves true once the service worker is registered and /api/config is read (the card can then subscribe), false if init gave up.
+  var readyResolve;
+  var ready = new Promise(function (resolve) {
+    readyResolve = resolve;
+  });
 
   /* ---------------- helpers ---------------- */
 
@@ -90,7 +114,8 @@
   // losing step can be split by phone/desktop, first page or not, and variant.
   function trackPrompt(type, extra) {
     var meta = Object.assign(
-      { device: deviceClass(), landing: promptLanding, variant: promptVariant },
+      { device: deviceClass(), landing: promptLanding, variant: promptVariant, asked: cardAsked },
+      cardChance ? { chance: cardChance } : {},
       extra || {},
     );
     return track(type, { meta: meta });
@@ -122,13 +147,89 @@
     return null;
   }
 
-  function setDismissed() {
+  // `days` defaults to cfg.dismissDays (7). `kind` marks the one short wait after an ignored browser prompt: { until, kind: 'ignored' }.
+  function setDismissed(days, kind) {
     try {
-      localStorage.setItem(
-        'txn_push_dismissed',
-        JSON.stringify({ until: Date.now() + cfg.dismissDays * 86400000 }),
-      );
+      var entry = { until: Date.now() + (days || cfg.dismissDays) * 86400000 };
+      if (kind) entry.kind = kind;
+      localStorage.setItem('txn_push_dismissed', JSON.stringify(entry));
     } catch (_) {}
+  }
+
+  /* ---------------- second chance, times asked, button entry (brief 2026-12-03-prompt-second-chance) ----------------
+   * The decisions are pure functions (unit-tested); the storage reads and writes around them are small and wrapped in try/catch. */
+
+  // The per-browser marker for the one short wait: null (never ignored), 'pending' (ignored once, the second-chance card has not been
+  // shown yet), 'used' (it has). A separate key, because the dismissal entry is deleted when it expires.
+  function loadSecondChance() {
+    try {
+      var v = localStorage.getItem('txn_push_second_chance');
+      return v === 'pending' || v === 'used' ? v : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function saveSecondChance(value) {
+    try {
+      localStorage.setItem('txn_push_second_chance', value);
+    } catch (_) {}
+  }
+
+  /**
+   * How long to wait after the browser's own prompt was closed or ignored (pure). Flag on and never ignored before: ONE day, once per
+   * browser (kind 'ignored', marker 'pending'). Anything else, including a second ignore: the normal wait. A browser Block and our own
+   * No / x / Esc never come through here.
+   */
+  function ignoreWait(secondChanceOn, state, normalDays) {
+    if (secondChanceOn && state !== 'pending' && state !== 'used') {
+      return { days: 1, kind: 'ignored', nextState: 'pending' };
+    }
+    return { days: normalDays, kind: null, nextState: state };
+  }
+
+  /**
+   * Is the card about to be shown the second-chance card? (pure) Only the first AUTOMATIC card after an ignore: the site's own button
+   * never uses it up and never carries the line (that reader asked for the card themselves).
+   */
+  function cardChanceFor(secondChanceOn, state, trigger) {
+    if (secondChanceOn && state === 'pending' && trigger !== 'button') {
+      return { chance: 'second', nextState: 'used' };
+    }
+    return { chance: null, nextState: state };
+  }
+
+  /** '1' | '2' | '3+' for the Nth card this browser has been shown (pure). Coarse on purpose. */
+  function askedLabel(n) {
+    return n >= 3 ? '3+' : n === 2 ? '2' : '1';
+  }
+
+  /**
+   * Counts this card in a per-browser counter and returns its label (`store` is localStorage or anything shaped like it). Missing,
+   * unreadable or corrupt storage counts as the first card ('1'). The counter holds one small integer: no id, no list of times.
+   */
+  function bumpAsked(store) {
+    var n = 0;
+    try {
+      n = parseInt(store.getItem('txn_push_asked') || '0', 10);
+    } catch (_) {
+      return '1';
+    }
+    n = isFinite(n) && n > 0 ? n + 1 : 1;
+    try {
+      store.setItem('txn_push_asked', String(n));
+    } catch (_) {}
+    return askedLabel(n);
+  }
+
+  /**
+   * What TaxscanPush.openAlerts() does, given the browser's permission and whether our card or the browser's prompt is already up
+   * (pure). 'show' means: open our card now (the caller then answers 'shown').
+   */
+  function openAlertsOutcome(permission, busy) {
+    if (permission === 'granted') return 'already_on';
+    if (permission === 'denied') return 'blocked';
+    return busy ? 'shown' : 'show';
   }
 
   function loadStoredTopics() {
@@ -221,6 +322,7 @@
       '.txnpush-x:focus{outline:2px solid #0b2545;border-radius:6px;}',
       '.txnpush-head{font-size:16px;font-weight:700;margin:0 0 4px;padding-right:28px;}',
       '.txnpush-sub{font-size:13px;color:#475569;margin:0 0 12px;}',
+      '.txnpush-second{font-size:13px;line-height:1.4;font-weight:500;color:#0b2545;background:#f1f5f9;border-radius:8px;padding:8px 10px;margin:0 0 12px;}',
       '.txnpush-topics{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;}',
       '.txnpush-topic{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid #cbd5e1;',
       'background:#f8fafc;border-radius:999px;font-size:12px;color:#334155;cursor:pointer;}',
@@ -244,12 +346,23 @@
     if (promptShown) return;
     promptShown = true;
     var shownTrigger = trigger || 'manual';
+    var store = null;
+    try {
+      store = window.localStorage;
+    } catch (_) {}
+    cardAsked = bumpAsked(store);
+    var chanceState = loadSecondChance();
+    var chance = cardChanceFor(promptSecondChance, chanceState, shownTrigger);
+    cardChance = chance.chance;
+    if (chance.nextState !== chanceState) saveSecondChance(chance.nextState);
+    cardOpen = true;
     trackPrompt('PROMPT_SHOWN', { trigger: shownTrigger });
     injectStyles();
     var simple = promptVariant === 'v2';
 
     var titleId = 'txnpush-title-' + Date.now();
     var descId = 'txnpush-desc-' + Date.now();
+    var secondId = 'txnpush-second-' + Date.now();
     var selected = {};
     TOPIC_OPTIONS.forEach(function (t) {
       selected[t.slug] = !!t.defaultChecked;
@@ -259,7 +372,7 @@
     wrap.className = 'txnpush';
     wrap.setAttribute('role', 'dialog');
     wrap.setAttribute('aria-labelledby', titleId);
-    wrap.setAttribute('aria-describedby', descId);
+    wrap.setAttribute('aria-describedby', cardChance ? descId + ' ' + secondId : descId);
 
     // v2 drops the topic chips: ~70% of subscribers kept the default "All news"
     // and most of the rest ticked "All news" plus topics, which changes nothing.
@@ -299,6 +412,11 @@
         ? 'Supreme Court and High Court rulings as they’re published. About 20 a day, never at night.'
         : 'Pick the topics you care about. You can change this anytime.') +
       '</p>' +
+      (cardChance
+        ? '<p class="txnpush-second" id="' +
+          secondId +
+          '">Finish turning on alerts. <br>Tap the button, then choose Allow.</p>'
+        : '') +
       (simple
         ? ''
         : '<div class="txnpush-topics" role="group" aria-label="Notification topics">' +
@@ -322,6 +440,7 @@
     var xBtn = wrap.querySelector('.txnpush-x');
 
     function close() {
+      cardOpen = false;
       wrap.classList.remove('is-in');
       document.removeEventListener('keydown', onKey);
       setTimeout(function () {
@@ -396,7 +515,9 @@
       close();
       trackPrompt('PROMPT_ALLOW_CLICKED', { trigger: shownTrigger });
       try {
+        permissionPending = true;
         var perm = await Notification.requestPermission();
+        permissionPending = false;
         if (perm === 'granted') {
           trackPrompt('PROMPT_ACCEPTED', { trigger: shownTrigger });
           await ensureSubscribedSilently('soft-prompt', slugs);
@@ -404,9 +525,17 @@
           // 'denied' = blocked in the browser's own prompt; 'default' = closed
           // or ignored it (also what Chrome's quiet bell-icon prompt yields).
           trackPrompt(perm === 'denied' ? 'PROMPT_BLOCKED' : 'PROMPT_IGNORED', { trigger: shownTrigger });
-          setDismissed();
+          if (perm === 'denied') {
+            setDismissed();
+          } else {
+            // Closed or ignored the browser's prompt: with SOFT_PROMPT_SECOND_CHANCE, ask again after ONE day, once per browser.
+            var wait = ignoreWait(promptSecondChance, loadSecondChance(), cfg.dismissDays);
+            if (wait.nextState) saveSecondChance(wait.nextState);
+            setDismissed(wait.days, wait.kind);
+          }
         }
       } catch (_) {
+        permissionPending = false;
         setDismissed();
       }
     });
@@ -643,10 +772,13 @@
       vapidKey = serverCfg.vapidPublicKey;
       promptVariant = serverCfg.promptVariant === 'v2' ? 'v2' : 'v1';
       promptRealScroll = serverCfg.promptRealScroll === true;
+      promptSecondChance = serverCfg.promptSecondChance === true;
     } catch (_) {
       return;
     }
     if (!vapidKey) return;
+    // The card's `landing` tag is about this page, also when the card comes from the site's button and nothing was armed.
+    promptLanding = isLanding;
 
     var perm = Notification.permission;
     if (perm === 'granted') {
@@ -674,6 +806,24 @@
       promptShown = false;
       showSoftPrompt('manual');
     },
+    /**
+     * For the site's own "Get alerts" button. Opens OUR soft card at once, ignoring the dismissal wait (never the browser's own
+     * prompt directly), tracked as trigger 'button'. Resolves 'shown' | 'already_on' (permission already granted, nothing shown) |
+     * 'blocked' (denied in the browser, nothing shown: the page should explain how to unblock) | 'unsupported'.
+     */
+    openAlerts: function () {
+      var first = openAlertsOutcome(Notification.permission, cardOpen || permissionPending);
+      if (first !== 'show') return Promise.resolve(first);
+      return ready.then(function (ok) {
+        if (!ok) return 'unsupported';
+        // The reader may have answered, or another card may have opened, while init finished: decide again.
+        var again = openAlertsOutcome(Notification.permission, cardOpen || permissionPending);
+        if (again !== 'show') return again;
+        promptShown = false;
+        showSoftPrompt('button');
+        return 'shown';
+      });
+    },
     getState: async function () {
       var perm = Notification.permission;
       var sub = registration ? await registration.pushManager.getSubscription() : null;
@@ -699,14 +849,27 @@
       scrollShouldShow: scrollShouldShow,
       isRealScrollInput: isRealScrollInput,
       visibleOk: visibleOk,
+      ignoreWait: ignoreWait,
+      cardChanceFor: cardChanceFor,
+      askedLabel: askedLabel,
+      bumpAsked: bumpAsked,
+      openAlertsOutcome: openAlertsOutcome,
       cfg: cfg,
     };
     return;
   }
 
+  // `ready` answers openAlerts(): true once the worker is registered and the config is read, false if init gave up for any reason.
+  function boot() {
+    var done = function () {
+      readyResolve(!!(registration && vapidKey));
+    };
+    init().then(done, done);
+  }
+
   if (document.readyState === 'complete' || document.readyState === 'interactive') {
-    init();
+    boot();
   } else {
-    window.addEventListener('DOMContentLoaded', init);
+    window.addEventListener('DOMContentLoaded', boot);
   }
 })();

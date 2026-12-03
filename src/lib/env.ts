@@ -748,6 +748,13 @@ export const env = {
      * least two windows tall, a visible tab). Off = today's rule byte for byte. Served to the SDK via /api/config.
      */
     realScroll: process.env.SOFT_PROMPT_REAL_SCROLL === 'true',
+    /**
+     * 2026-12-03 (brief 2026-12-03-prompt-second-chance): a reader who tapped Allow on our card but closed or ignored the browser's own
+     * prompt (PROMPT_IGNORED) is asked again after 1 day instead of 7, ONCE per browser, with a "finish turning on alerts" line on the
+     * card. Our own No / x / Esc and a browser Block keep their waits. Off = every dismissal is 7 days, as before. Served to the SDK via
+     * /api/config.promptSecondChance.
+     */
+    secondChance: process.env.SOFT_PROMPT_SECOND_CHANCE === 'true',
   },
   linkCheck: {
     enabled: process.env.LINK_CHECK_ENABLED === 'true',

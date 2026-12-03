@@ -112,10 +112,42 @@ its own URL query (`/sw.js?api=…`) so a cross-origin backend works without cod
   hitting Esc and a mouse user clicking × should land in the same state. There's no session-only
   close path; the only way to re-show within the 7-day window is the demo "Clear dismissed cookie"
   button (`window.TaxscanPush.resetDismissed()` in the field).
+- **Second chance (`SOFT_PROMPT_SECOND_CHANCE`, default off; served as `/api/config.promptSecondChance`).**
+  When a reader taps Allow on our card but closes or ignores the browser's own prompt (`PROMPT_IGNORED`, i.e.
+  `Notification.requestPermission()` resolved `default`), the dismissal wait is **1 day instead of 7** — **once per
+  browser** (`localStorage` `txn_push_second_chance`: `pending` → `used`). The next automatic card shows a two-line "Finish turning
+  on alerts. / Tap the button, then choose Allow." note above the buttons and every event of that card carries
+  `chance:'second'` (the site's own button never uses the second chance up and never carries the note). A
+  second ignore, our own No / × / Esc, and a browser Block keep the normal 7 days. Flag off = exactly the old behaviour.
+- **Times asked.** A per-browser counter (`localStorage` `txn_push_asked`, one small integer, no id) is bumped on each
+  `PROMPT_SHOWN`; every prompt event carries `asked: '1' | '2' | '3+'`. Missing or unreadable storage reads as `'1'`.
 - **Focus trap:** while the banner is open, Tab and Shift+Tab cycle through its focusable elements
   (close ×, the four topic checkboxes, No thanks, Allow notifications) with wrap-around at both
   ends. Tab management is fully manual — Chrome's natural Tab leaks out of the banner at the close
   button on some builds.
+
+### A "Get alerts" button: `TaxscanPush.openAlerts()`
+
+For the CMS: a button anywhere on taxscan.in can call
+
+```js
+window.TaxscanPush.openAlerts().then(function (result) { /* 'shown' | 'already_on' | 'blocked' | 'unsupported' */ });
+```
+
+It opens **our soft card** immediately (it ignores the 7-day dismissal wait; it never calls the browser's own prompt
+directly — the card's "Turn on alerts" button does, as always) and tags the card's events `trigger:'button'`. The promise
+resolves to:
+
+| result | meaning | what the page should do |
+| --- | --- | --- |
+| `shown` | our card is on screen, or the browser's own question (opened from our card) is still waiting for the reader | nothing |
+| `already_on` | permission is already granted | nothing shown; tell the reader alerts are on |
+| `blocked` | the browser has notifications blocked | nothing shown; explain how to unblock in the browser |
+| `unsupported` | no service worker / Push / Notification support, or the SDK could not start | hide or disable the button |
+
+The function exists even in browsers that cannot run push (it then answers `unsupported`), so the button never throws.
+Call it from the click handler — the SDK needs a moment after page load to register the worker, and `openAlerts()` waits
+for that. It does not touch the service worker or already-subscribed browsers.
 
 ### Topic slugs
 
