@@ -72,6 +72,12 @@ const ACTIONS = [
   'SOCIAL_PAGE_PAUSED',
   'SOCIAL_PAGE_RESUMED',
   'SURFACES_BACKFILL_STARTED',
+  // Sign in with Taxscan CMS (brief 2026-12-03-cms-sso)
+  'SSO_LOGIN',
+  'SSO_LOGIN_REFUSED',
+  'SSO_LINKED',
+  'SSO_UNLINKED',
+  'SSO_STATUS_DEACTIVATED',
 ] as const;
 
 const api = useApi();
@@ -203,6 +209,25 @@ function summarize(item: AuditItem): string {
       const months = typeof m.chunks === 'number' ? ` (${m.chunks} monthly part${m.chunks === 1 ? '' : 's'})` : '';
       return `Started collecting ${what} history, ${m.from ?? '?'} to ${m.to ?? '?'}${months}`;
     }
+    // Sign in with Taxscan CMS. Metadata carries codes and ids only (never an address, token or code), so the sentences name the
+    // person from the row's user, which the API joins in; the Who column names the administrator on an unlink.
+    case 'SSO_LOGIN':
+      return m.purpose === 'invite'
+        ? `${item.user ? item.user.email : 'Someone'} accepted their invite and signed in with the Taxscan CMS`
+        : `${item.user ? item.user.email : 'Someone'} signed in with the Taxscan CMS`;
+    case 'SSO_LOGIN_REFUSED': {
+      // metadata: { reason (a short code), purpose: 'login' | 'link' | 'invite' | null }. No person is named: often nobody is signed in.
+      const doing = m.purpose === 'link' ? 'linking a CMS account' : m.purpose === 'invite' ? 'accepting an invite with the CMS' : 'signing in with the CMS';
+      return `Refused while ${doing} (${m.reason ?? '—'})`;
+    }
+    case 'SSO_LINKED':
+      return m.via === 'invite'
+        ? `${item.user ? item.user.email : 'Someone'} linked their CMS account by accepting an invite`
+        : `${item.user ? item.user.email : 'Someone'} linked their CMS account from Account`;
+    case 'SSO_UNLINKED':
+      return `Unlinked a user's CMS account (they sign in with their password again, or link it anew)`;
+    case 'SSO_STATUS_DEACTIVATED':
+      return `The CMS says ${item.user ? item.user.email : 'a linked user'} is no longer active: their sessions were ended and password sign-in is closed until an administrator unlinks them`;
     case 'DIGEST_AD_ARCHIVED':
       return `Archived digest ad “${m.name ?? '—'}”`;
     case 'DIGEST_TEMPLATE_SAVED': {
