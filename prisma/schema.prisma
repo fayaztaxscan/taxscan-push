@@ -489,6 +489,32 @@ model EventRollup {
   updatedAt DateTime  @default(now()) @updatedAt
 }
 
+/// One row per portal per IST calendar day, written at 00:05 IST for the day that just ended
+/// (brief 2026-12-03-subscriber-daily-snapshot; src/services/subscriberSnapshot.ts). It is the exact history behind the
+/// Audience tab: a Subscriber row only says what is true NOW, and EXPIRED rows leave the export, so "how many were active at
+/// the end of 3 December" cannot be rebuilt afterwards. In the off-platform backup for that reason.
+///
+/// `day` is the IST calendar day (a DATE, no zone). `active` is the portal's ACTIVE subscribers when the job ran, so it is
+/// exact only when taken within 2 h after the day ended; a later (catch-up) row stores null rather than a wrong number.
+/// Gains come from SUBSCRIBED events by `meta.source`, `lost` from EXPIRED rows by `updatedAt`, `unsubscribed` from
+/// UNSUBSCRIBED events. An unsubscribe also expires the row, so `unsubscribed` is a subset of `lost`.
+model SubscriberDailySnapshot {
+  id               String   @id @default(cuid())
+  portal           String
+  day              DateTime @db.Date
+  active           Int?
+  gainedRecapture  Int      @default(0)
+  gainedSoftPrompt Int      @default(0)
+  gainedRotation   Int      @default(0)
+  gainedOther      Int      @default(0)
+  lost             Int      @default(0)
+  unsubscribed     Int      @default(0)
+  takenAt          DateTime
+  createdAt        DateTime @default(now())
+
+  @@unique([portal, day])
+}
+
 // ---------------------------------------------------------------------------
 // Automatic daily email digest (docs/EMAIL_DIGEST_DESIGN.md §3). Task 1 adds
 // only the run + per-audience send rows; items, templates, ads, webhook events

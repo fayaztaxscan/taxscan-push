@@ -78,6 +78,11 @@ export const BACKUP_TABLES = [
   // Lifetime counts of Event rows the retention sweeper has deleted. A few
   // rows, and they cannot be re-derived once the rows are gone.
   'EventRollup',
+  // The exact daily audience history (active, gains by source, expiries; brief 2026-12-03-subscriber-daily-snapshot).
+  // One row per day, ~365 a year. Cannot be rebuilt afterwards: a Subscriber row only knows the present and EXPIRED rows
+  // are not in this export. No foreign key. Added without a format bump: the restore reads rows by `_table` and a file
+  // without these lines (any v1 or v2 file from before) simply restores nothing for it.
+  'SubscriberDailySnapshot',
 
   // ---- Email digest (design §3 "Backup", task 11). Order = restore order (FKs). ----
   // Who must NOT be mailed. An opt-out cannot be re-derived after a disaster, and
@@ -159,6 +164,8 @@ function delegateFor(table: BackupTable) {
       return prisma.feedItem;
     case 'EventRollup':
       return prisma.eventRollup;
+    case 'SubscriberDailySnapshot':
+      return prisma.subscriberDailySnapshot;
     case 'EmailSuppression':
       return prisma.emailSuppression;
     case 'DigestTemplate':
