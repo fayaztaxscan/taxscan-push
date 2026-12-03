@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { env } from '../lib/env';
+import { ARTICLE_ID } from './reports';
 
 /**
  * THE reads implementation (brief 2026-10-29-cms-reads): every screen, report, email and ranking that shows or
@@ -42,8 +43,6 @@ export type ReadsOpts = {
 };
 
 const TAXSCAN_HOSTS = new Set(['taxscan.in', 'www.taxscan.in']);
-/** The old CMS's numeric news id at the end of a slug: the same rule as `ARTICLE_ID` in reports.ts. */
-const TRAILING_ID = /-(\d{4,})$/;
 
 /**
  * The ArticleReadStat / CmsArticleView join key for a campaign URL: the taxscan.in path with
@@ -62,7 +61,7 @@ export function readsPath(url: string): string | null {
 
 /** The old numeric news id of a path (`/gst/some-title-1452345` → `1452345`), or null. */
 export function externalIdOfPath(path: string): string | null {
-  return TRAILING_ID.exec(path.replace(/\/+$/, ''))?.[1] ?? null;
+  return ARTICLE_ID.exec(path.replace(/\/+$/, ''))?.[1] ?? null;
 }
 
 const dayDate = (key: string) => new Date(`${key}T00:00:00Z`);

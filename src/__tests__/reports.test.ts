@@ -414,4 +414,24 @@ describe('articleKey', () => {
     expect(articleKey({ id: 'x', url: 'https://academy.example.com/course-1451580' })).toBe('https://academy.example.com/course-1451580');
     expect(articleKey({ id: 'abc', url: '' })).toBe('__id:abc');
   });
+  // Brief 2026-12-03-article-id-six-digits: an old id has 6+ digits (real ids 202,526–1,452,282).
+  it('a 4–5 digit tail (a year, a section number) is part of the slug, so two such articles keep two keys', () => {
+    const k = (url: string) => articleKey({ id: 'x', url });
+    const act1 = 'https://www.taxscan.in/income-tax/reassessment-quashed-under-income-tax-act-1961';
+    const act2 = 'https://www.taxscan.in/income-tax/penalty-deleted-under-income-tax-act-1961';
+    const gst1 = 'https://www.taxscan.in/gst/itc-refund-allowed-gst-2024';
+    const gst2 = 'https://www.taxscan.in/gst/new-return-forms-notified-gst-2024';
+    expect(k(act1)).toBe(act1);
+    expect(k(act2)).toBe(act2);
+    expect(k(act1)).not.toBe(k(act2));
+    expect(k(gst1)).toBe(gst1);
+    expect(k(gst1)).not.toBe(k(gst2));
+    expect(k('https://www.taxscan.in/gst/some-ruling-12345')).toBe('https://www.taxscan.in/gst/some-ruling-12345');
+  });
+  it('the old 6- and 7-digit ids at both ends of the real range still key as article:<id>', () => {
+    const k = (url: string) => articleKey({ id: 'x', url });
+    expect(k('https://www.taxscan.in/top-stories/some-ruling-1452282')).toBe('article:1452282');
+    expect(k('https://www.taxscan.in/gst/renamed-headline-1452282/')).toBe('article:1452282');
+    expect(k('https://www.taxscan.in/top-stories/an-old-ruling-202526')).toBe('article:202526');
+  });
 });
