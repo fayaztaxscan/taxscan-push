@@ -27,7 +27,7 @@ async function onSubmit() {
       router.push('/change-password');
       return;
     }
-    const next = (route.query.next as string) || '/dashboard';
+    const next = (route.query.next as string) || '/today';
     router.push(next);
   } catch (e) {
     if (e instanceof AuthError) {

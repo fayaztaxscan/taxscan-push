@@ -7,7 +7,7 @@ import NavDropdown from './NavDropdown.vue';
 import SectionTabs from './SectionTabs.vue';
 
 /**
- * The admin menu: a top row of sections (Dashboard · Push · Social · Email · Reports, Admin ▾, who you are, Account ▾) and,
+ * The admin menu: a top row of sections (Today · Push · Social · Email · Reports, Admin ▾, who you are, Account ▾) and,
  * under it, a tab row with the screens of the section you are in. On a phone (720px and below, the same cut-off as the
  * content rules in app.css) the top row is the brand and a ☰ button; ☰ opens ONE list (every section with its screens
  * beneath it, then Admin, then Account) and the tab row stays under the bar. The desktop row and the phone list are two
@@ -87,7 +87,7 @@ async function onLogout() {
 
       <!-- Laptops and tablets: sections on the left, who you are + menus on the right. -->
       <div v-if="!isPhone" class="nav-menu">
-        <router-link to="/dashboard" class="nav-link" @click="closeAll">Dashboard</router-link>
+        <router-link to="/today" class="nav-link" @click="closeAll">Today</router-link>
         <router-link
           v-for="s in sections"
           :key="s.key"
@@ -148,7 +148,7 @@ async function onLogout() {
           <span aria-hidden="true">{{ menuOpen ? '✕' : '☰' }}</span>
         </button>
         <div v-if="menuOpen" id="nav-menu" class="nav-menu nav-menu-phone">
-          <router-link to="/dashboard" class="nav-link" @click="closeAll">Dashboard</router-link>
+          <router-link to="/today" class="nav-link" @click="closeAll">Today</router-link>
           <div v-for="s in sections" :key="s.key" class="nav-group" role="group" :aria-labelledby="`nav-h-${s.key}`">
             <span :id="`nav-h-${s.key}`" class="nav-label" :class="{ active: s.active }" :data-group="s.key">{{
               s.label

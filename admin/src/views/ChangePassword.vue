@@ -31,9 +31,9 @@ async function onSubmit() {
   try {
     await changePassword(currentPassword.value, newPassword.value);
     done.value = true;
-    // Auto-route into the dashboard after a brief success message so the
+    // Auto-route into Today after a brief success message so the
     // forced-flow doesn't leave the user staring at this page.
-    setTimeout(() => router.push('/dashboard'), 800);
+    setTimeout(() => router.push('/today'), 800);
   } catch (e) {
     if (e instanceof AuthError) {
       error.value = e.message;
