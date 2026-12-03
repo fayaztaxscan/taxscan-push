@@ -105,7 +105,7 @@
   </div>
   <div class="cover-meta">
     Admin URL: <strong>https://push.taxscan.in/admin/</strong> &nbsp;·&nbsp; Audience: editors &amp; administrators
-    &nbsp;·&nbsp; Version 2.42 &nbsp;·&nbsp; Updated 27 November 2026
+    &nbsp;·&nbsp; Version 2.43 &nbsp;·&nbsp; Updated 3 December 2026
   </div>
 </div>
 
@@ -464,6 +464,7 @@ notification will look before sending it to anyone.</p>
     <tr><td><strong>Queue</strong></td><td>Articles already approved to send, waiting their automatic slot — listed in the order they'll go out. Click <strong>Push now</strong> on any one, then confirm, to send it immediately instead of waiting its turn. At night (11 pm – 7 am) it only goes as Breaking. If the article has been deleted from the site, it is archived instead of sent.</td></tr>
     <tr><td><strong>Campaigns</strong></td><td>The full history of notifications sent, each with its reach, clicks, click-rate and <strong>how much the article was actually read</strong>. Sort by any column (e.g. <strong>Pushed</strong> to see the most recent sends). The <strong>Source</strong> column shows <strong>Manual</strong> (someone sent it by hand — Compose or <em>Push&nbsp;now</em> — with their name) or <strong>Automatic</strong> (the system sent it on the normal schedule), so a hand-pushed item is never mistaken for an automatic one. See the column guide below.</td></tr>
     <tr><td><strong>WhatsApp</strong></td><td>Every pushed article as a ready-to-post WhatsApp message, with Copy, Share, Posted and Skip. See section 11.</td></tr>
+    <tr><td><strong>Premium group</strong></td><td>Every article captured in the last 48 hours as a ready-to-post WhatsApp message for the paid readers' groups, with <em>Copy next 2</em> and shared Posted / Skip marks. See section 11.</td></tr>
     <tr><td><strong>LinkedIn</strong></td><td>Whether each pushed article reached the Taxscan LinkedIn page, with Retry and Skip for a failed post. See section 12.</td></tr>
     <tr><td><strong>Facebook</strong></td><td>Whether each pushed article reached the Taxscan Facebook page (and the Shopscan and Academy pages, when they are in use), with Retry and Skip for a failed post, and (administrators) Check connection and Resume. See section 13.</td></tr>
     <tr><td><strong>Telegram</strong></td><td>Whether each push reached the Taxscan Telegram channel, with Retry and Skip for a failed post, and (administrators) Check connection and Resume. See section 14.</td></tr>
@@ -983,6 +984,34 @@ announced once, at 7 am. Once everything is marked Posted or Skipped, no more no
 <div class="box warn"><span class="box-t">Don't edit the link</span>
   The link carries WhatsApp tracking (<code>utm_source=taxscan-whatsapp</code>) so our analytics can tell channel visits from
   readers who forward links themselves. Post the text exactly as copied; change the wording around it if you must, never the link.</div>
+<h3>WhatsApp &rarr; Premium group</h3>
+<p>The <strong>Premium group</strong> tab (menu: <strong>SOCIAL</strong>, next to <em>WhatsApp</em>) is the list for the <strong>paid readers'
+WhatsApp groups</strong>. It replaces the old Google Sheet. It lists <strong>every Taxscan article captured in the last 48 hours</strong> &mdash;
+not only the ones we pushed &mdash; newest first, each with a ready post: the headline in bold, a blank line and the link. An article that was
+pushed again shows once. Academy and shop pages, the home page, section pages and test sends never appear. Nothing is sent to WhatsApp
+automatically; the tab appears only when an administrator has switched it on.</p>
+<ul>
+  <li><strong>The pair routine.</strong> Press <strong>Copy next 2</strong>: it copies the <strong>two newest articles still to do</strong>, with one blank
+      line between them, and shows the copied text under the button. Paste it into the group, then press <strong>Mark both posted</strong>.
+      When only one article is left to do, the buttons read <strong>Copy next 1</strong> and <strong>Mark posted</strong>. Do this every 15&ndash;20 minutes; the screen
+      only makes the next pair one click away, the rhythm is yours.</li>
+  <li><strong>One article.</strong> <strong>Copy</strong> copies that post and marks nothing. <strong>Posted</strong> and <strong>Skip</strong> mark it;
+      <strong>Undo</strong> puts it back to <em>To do</em>. A marked row shows <strong>who marked it and when</strong>.</li>
+  <li><strong>The marks are shared by the whole team.</strong> What a colleague marks, you see after <strong>Refresh</strong>; the list also refreshes by itself
+      every minute while the tab is open. If two people press at once, the last press wins.</li>
+  <li><strong>The chips</strong> &mdash; <strong>To do &middot; Posted &middot; Skipped &middot; All</strong> &mdash; show how many articles each holds; the screen opens on
+      <strong>To do</strong>, and <strong>All</strong> is everything in the last 48 hours. An article from yesterday shows its day beside the time (always IST).
+      An article leaves the list 48 hours after it was captured.</li>
+  <li><strong>Who can use it.</strong> Anyone with an <strong>Administrator or Publisher</strong> login. Ask an administrator to add a <strong>Publisher</strong> login
+      (<em>Users</em>) for each person who posts.</li>
+</ul>
+<div class="box warn"><span class="box-t">Don't edit the link</span>
+  The link carries <code>utm_source=taxscan-whatsapp</code>, <code>utm_medium=social</code>, <code>utm_campaign=whatsapp-premium</code> and the
+  article's id or its address ending as <code>utm_content</code>, so analytics can tell these visits from the channel's
+  (<code>whatsapp-channel</code>) and from readers who forward links themselves. Post the text exactly as copied.</div>
+<div class="box tip"><span class="box-t">Administrators</span>
+  This list has its own switch, <code>WHATSAPP_PREMIUM_ENABLED</code>, separate from the channel's. The marks are not in the backup: after a
+  restore the last 48 hours simply show as <em>To do</em> again.</div>
 </section>
 
 <!-- 12 -->
@@ -1369,7 +1398,7 @@ waiting for its ads: it is built when you press <em>Retry now</em>, with the ads
   strategy — reach out to your administrator.</div>
 
 <p class="muted" style="margin-top:26px; text-align:center; border-top:1px solid #e2e8f0; padding-top:12px">
-  Taxscan Push · Admin User Guide · Version 2.42 · Updated 27 November 2026
+  Taxscan Push · Admin User Guide · Version 2.43 · Updated 3 December 2026
 </p>
 </section>
 

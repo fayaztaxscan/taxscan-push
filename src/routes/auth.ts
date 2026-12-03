@@ -140,6 +140,7 @@ export function createAuthRouter(
       // Switches the SPA needs for its menu (the endpoints themselves answer 404 when off).
       features: {
         whatsappQueue: env.whatsapp.queueEnabled,
+        whatsappPremium: env.whatsapp.premiumEnabled,
         linkedinPosting: env.linkedin.enabled,
         facebookPosting: env.facebook.enabled,
         telegramPosting: telegramActive(),
