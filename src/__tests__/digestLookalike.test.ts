@@ -1,8 +1,8 @@
 /**
  * Brief 2026-10-29-digest-lookalike: the built-in digest template looks like the old Mailercloud newsletter.
  * (1) a picture beside each story, (2) the og:image fetch is fail-open and never touches a real network,
- * (3) no label above a headline; image ads are the banner only, (4) the five fixed social links,
- * (5) the size of the worst case. Pure renderer / fake fetch tests, plus one freeze round trip.
+ * (3) no label above a headline; image ads are the banner only, (4) the five fixed social links (the website one
+ * carries the digest UTM with content=footer since brief 2026-12-03-digest-footer-website-utm), (5) the size of the worst case. Pure renderer / fake fetch tests, plus one freeze round trip.
  */
 import { prisma } from '../lib/prisma';
 import { parseDigestEnv, type DigestEnv } from '../lib/env';
@@ -304,7 +304,7 @@ describe('no label above a headline; an ad with a picture is the banner only', (
 /* Acceptance 4: the social row                                         */
 /* ------------------------------------------------------------------ */
 
-describe('the social icons row: exactly the five fixed links', () => {
+describe('the social icons row: exactly the five fixed links (only the website one is tagged)', () => {
   const FIVE = [
     'https://www.facebook.com/taxscan/',
     'https://twitter.com/tax_scan',
@@ -312,13 +312,19 @@ describe('the social icons row: exactly the five fixed links', () => {
     'https://www.linkedin.com/company/tax-scan-9aa530129/',
     'https://www.taxscan.in/',
   ];
+  const FOUR_PLAIN = FIVE.slice(0, 4);
+  // RUN_DATE is 2026-10-29, so the campaign is digest-2026-10-29-<aud>. The href as the reader's app sees it (the HTML carries `&amp;` between parameters).
+  const websiteHref = (aud: 'free' | 'premium') =>
+    `https://www.taxscan.in/?utm_source=taxscan-digest&utm_medium=email&utm_campaign=digest-2026-10-29-${aud}&utm_content=footer`;
+  const hrefsOf = (html: string) => [...html.matchAll(/<a\s[^>]*href="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, '&'));
+  const socialRow = (html: string) => new RegExp('<td [^>]*data-social="1"[\\s\\S]*?</td></tr>').exec(html)![0];
 
-  it('five links, each an icon with alt text, centred, above the footer, no UTM', () => {
+  it('five links, each an icon with alt text, centred, above the footer; only the website link carries a UTM', () => {
     const r = render(stories(5, () => null));
-    const row = new RegExp('<td [^>]*data-social="1"[\\s\\S]*?</td></tr>').exec(r.html)![0];
-    const hrefs = [...row.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]);
-    expect(hrefs).toEqual(FIVE);
-    expect(row).not.toMatch(/utm_/);
+    const row = socialRow(r.html);
+    const hrefs = [...row.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, '&'));
+    expect(hrefs).toEqual([...FOUR_PLAIN, websiteHref('free')]);
+    expect(row.match(/utm_/g)).toHaveLength(4); // source, medium, campaign, content: all on the one website link
     const imgs = scanStartTags(row).filter((t) => t.name === 'img');
     expect(imgs).toHaveLength(5);
     expect(imgs.map((t) => t.attrs.find((a) => a.name === 'alt')!.value)).toEqual(['Facebook', 'X', 'Instagram', 'LinkedIn', 'Taxscan website']);
@@ -332,6 +338,88 @@ describe('the social icons row: exactly the five fixed links', () => {
     expect(imgs.every((t) => t.attrs.find((a) => a.name === 'width')!.value === '24' && t.attrs.find((a) => a.name === 'height')!.value === '24')).toBe(true);
     expect(r.html.indexOf('data-social="1"')).toBeLessThan(r.html.indexOf('data-footer="1"'));
     expect(SOCIAL_LINKS.map((l) => l.href)).toEqual(FIVE);
+  });
+
+  it('footer website link, Premium and Free: exactly one <a> carries utm_content=footer, with the digest source, medium and campaign', () => {
+    for (const [audience, aud] of [['FREE', 'free'], ['PREMIUM', 'premium']] as const) {
+      const r = render(stories(5, () => null), { audience });
+      const tagged = hrefsOf(r.html).filter((h) => h.startsWith('https://www.taxscan.in/?') && h.includes('utm_content=footer'));
+      expect(tagged).toEqual([websiteHref(aud)]);
+      const u = new URL(tagged[0]);
+      expect([u.searchParams.get('utm_source'), u.searchParams.get('utm_medium'), u.searchParams.get('utm_campaign'), u.searchParams.get('utm_content')]).toEqual([
+        'taxscan-digest',
+        'email',
+        `digest-2026-10-29-${aud}`,
+        'footer',
+      ]);
+      // The header link keeps content=header: the footer tag is the only new one.
+      expect(hrefsOf(r.html).filter((h) => h.includes('utm_content=header'))).toHaveLength(1);
+    }
+  });
+
+  it('the other four social links and the mailto are exactly as before (string-equal, no UTM)', () => {
+    for (const audience of ['FREE', 'PREMIUM'] as const) {
+      const r = render(stories(5, () => null), { audience });
+      const links = hrefsOf(r.html);
+      for (const plain of FOUR_PLAIN) expect(links.filter((h) => h === plain)).toHaveLength(1);
+      expect(links.filter((h) => h.startsWith('mailto:'))).toEqual(['mailto:info@taxscan.in']);
+      expect(r.html).toContain('<a href="mailto:info@taxscan.in" ');
+      expect(SOCIAL_LINKS.filter((l) => l.key !== 'website').map((l) => l.href)).toEqual(FOUR_PLAIN);
+    }
+  });
+
+  it('a custom template using {{social}} gets the same tagged link, and it is not re-tagged as utm_content=template', () => {
+    const html = BUILTIN_TEMPLATE_HTML.replace('</body>', '<p><a href="https://www.taxscan.in/about">about</a></p></body>');
+    expect(html).toContain('{{social}}');
+    const r = render(stories(5, () => null), { template: { html } });
+    const row = socialRow(r.html);
+    const website = [...row.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, '&')).pop()!;
+    expect(website).toBe(websiteHref('free'));
+    expect(website.match(/utm_content=/g)).toHaveLength(1);
+    expect(row).not.toContain('utm_content=template');
+    // The template's OWN link is still tagged by templateLinks (content=template): that pass runs on the template source only.
+    expect(hrefsOf(r.html).filter((h) => h.startsWith('https://www.taxscan.in/about'))).toEqual([
+      'https://www.taxscan.in/about?utm_source=taxscan-digest&utm_medium=email&utm_campaign=digest-2026-10-29-free&utm_content=template',
+    ]);
+  });
+
+  it('the template checklist reports no link problem for the built-in or for a {{social}} custom template', () => {
+    const c = cfg();
+    const links = (html: string) => validateTemplate({ audience: 'FREE', compiledHtml: html, compileError: null }, { cfg: c, now: RUN_DATE }).checks.find((x) => x.id === 'links')!;
+    expect(links(BUILTIN_TEMPLATE_HTML)).toMatchObject({ ok: true, problems: [] });
+    const custom = BUILTIN_TEMPLATE_HTML.replace('</body>', '<p><a href="https://www.taxscan.in/about">about</a></p></body>');
+    expect(links(custom)).toMatchObject({ ok: true, problems: [] });
+    // The checklist judges the rendered email, so it really did see the tagged website link.
+    for (const audience of ['FREE', 'PREMIUM'] as const) {
+      const rendered = renderDigest({ items: worstCaseFixture(c).items, audience, runDate: RUN_DATE, cfg: c, assetBaseUrl: ASSET, mode: 'check' });
+      expect(hrefsOf(rendered.html)).toContain(websiteHref(audience === 'FREE' ? 'free' : 'premium'));
+    }
+  });
+
+  it('a hand-written href="https://www.taxscan.in/" in a custom template (outside {{social}}) is unchanged: accepted, untagged', () => {
+    const c = cfg();
+    const html = BUILTIN_TEMPLATE_HTML.replace('</body>', '<p><a href="https://www.taxscan.in/">site</a></p></body>');
+    const r = render(stories(5, () => null), { template: { html } });
+    expect(r.html).toContain('<a href="https://www.taxscan.in/">site</a>'); // exempt via isSocialUrl: left exactly as written
+    expect(hrefsOf(socialRow(r.html)).filter((h) => h.startsWith('https://www.taxscan.in/'))).toEqual([websiteHref('free')]); // the row's own link is still tagged
+    expect(validateTemplate({ audience: 'FREE', compiledHtml: html, compileError: null }, { cfg: c, now: RUN_DATE }).checks.find((x) => x.id === 'links')).toMatchObject({ ok: true });
+  });
+
+  it('size: the tagged website link adds about 120 bytes to the built-in template (the figures)', () => {
+    const out: string[] = [];
+    for (const audience of ['FREE', 'PREMIUM'] as const) {
+      const aud = audience === 'FREE' ? 'free' : 'premium';
+      const r = render(stories(5, () => null), { audience });
+      const escaped = websiteHref(aud).replace(/&/g, '&amp;');
+      expect(r.html).toContain(`<a href="${escaped}"`);
+      const before = Buffer.byteLength(r.html.replace(`<a href="${escaped}"`, '<a href="https://www.taxscan.in/"'), 'utf8'); // the same email with the old, plain href
+      const delta = r.htmlBytes - before;
+      out.push(`${audience}: html ${r.htmlBytes} B (was ${before} B), +${delta} B`);
+      expect(delta).toBeGreaterThan(90);
+      expect(delta).toBeLessThan(160);
+    }
+    // eslint-disable-next-line no-console
+    console.info(out.join('\n'));
   });
 
   it('the footer parts: no unsubscribe link of ours, postal address, reply line, no "noreply"', () => {
