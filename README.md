@@ -32,6 +32,14 @@ live Railway DB exactly that way. If it happens again, `npm run db:cleanup-test-
 When you bring on a second contributor (or wire up CI), revisit this — a separate test DB or a
 transactional test harness is the right Phase 2 fix.
 
+### CI
+
+`.github/workflows/ci.yml` (GitHub Actions) runs `tsc`, `npm run lint`, `npm run build:admin` and the **full jest suite**
+against a throwaway Postgres 18 service on every push to `develop`, every pull request into `main`, and by hand
+(`gh workflow run ci.yml --ref <branch>`). It uses only dummy values and **no repository secrets** (this repo is public),
+reads `contents` only, and deploys nothing: Railway deploys `main` on its own. A Release check is the green run for the exact
+`develop` commit (`docs/briefs/BUILD-SESSION.md` §6); running the whole suite on a laptop is only a fallback.
+
 ### Local-dev notification gotcha (macOS Chrome)
 
 On macOS, browser-pushed notifications only render on screen if Chrome itself is allowed to send

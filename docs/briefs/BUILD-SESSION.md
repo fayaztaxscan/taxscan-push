@@ -121,17 +121,39 @@ dropdb taxscan_push_build_<name>; dropdb taxscan_push_build_<name>_shadow
 git branch -D build/<name>; git push origin --delete build/<name>
 ```
 
-## 6. Release check (owner's standing rule, 2 Nov 2026)
+## 6. Release check (owner's standing rule, 2 Nov 2026; on GitHub Actions since the brief 2026-12-03-github-ci)
 Production moves at most **twice a day: ~13:00 IST (lunch) and ~18:00 IST (evening)**, clear of the digest window
-(07:45–10:00 IST since 12 Nov: run 07:45, build 08:00, send 09:00, reminder 10:00), quiet hours and the 02:20 backup. Before each release the owner tells this session
-`Release check` (no brief). Then:
-1. A fresh worktree off `origin/develop` (`../taxscan-push-worktrees/release`) with its own DB
-   `taxscan_push_build_release` (+ `_shadow`) and the minimal `.env`; migrate it.
-2. `npx tsc -p tsconfig.json --noEmit`, `npm run lint`, `npm run build:admin`, then the **full suite once** under `nice`.
-   The known flaky test may be re-run alone (say so).
-3. Commit nothing. Tell the owner, verbatim:
-   `RELEASE CHECK <passed|FAILED>: develop <short hash> — tsc ok, lint ok, admin build ok, Tests: N passed, N total`
-   (on failure: the failing test names + first error lines).
-4. Clean up: remove the worktree and drop both release DBs.
+(07:45–10:00 IST since 12 Nov: run 07:45, build 08:00, send 09:00, reminder 10:00), quiet hours and the 02:20 backup.
+Before each release the owner or the planner tells this session `Release check` (no brief), naming a `develop` hash.
+**A Release check is the CI run (`.github/workflows/ci.yml`: tsc, lint, `build:admin`, the full jest suite against a
+throwaway Postgres 18) for that exact commit having passed.** The full suite no longer has to run on this Mac.
+1. Fetch, and make sure the hash asked for is what `origin/develop` points at: `git fetch origin && git rev-parse origin/develop`.
+2. Find the run. Every push to `develop` starts one by itself:
+   `gh run list --workflow ci.yml --branch develop --commit <full hash> --json databaseId,status,conclusion,headSha`.
+   If there is none (or it was cancelled by a newer push you did not expect), start one: `gh workflow run ci.yml --ref develop`,
+   then list again. (A manual dispatch works only once `ci.yml` exists on `main`: until the first release that carries it,
+   GitHub answers `HTTP 404: workflow ci.yml not found on the default branch`. The push-triggered run does not have that
+   limit, so rely on it, or on the run of the `develop` → `main` pull request.) Never test a different commit than the one asked for: check `headSha` equals the hash.
+3. `gh run watch <id> --exit-status` (about 5–10 min). Read the totals from the run's job summary or
+   `gh run view <id> --log | grep -E "Tests: +[0-9]+"`.
+4. Tell the planner/owner, verbatim:
+   `RELEASE CHECK <passed|FAILED>: develop <short hash> — CI run <id>, Tests: N passed, N total`
+   (tsc, lint and the admin build are steps of the same run: a green run means all three passed). On failure: the failing
+   test names + the first error lines from `gh run view <id> --log-failed`.
+5. **A failure in the §4 known-flaky list:** re-run the failed job once (`gh run rerun <id> --failed`), and report both runs
+   (ids and results). Any other failure is real until shown otherwise.
+6. Commit nothing. There is no worktree or database to clean up.
+
+**Fallback — only when GitHub Actions is down or `gh` is not signed in, or to reproduce a failure that only happens on CI:**
+the old local check. A fresh worktree off `origin/develop` (`../taxscan-push-worktrees/release`) with its own DB
+`taxscan_push_build_release` (+ `_shadow`) and the minimal `.env` (§1; also `cd admin && npm ci`); migrate it;
+`npx tsc -p tsconfig.json --noEmit`, `npm run lint`, `npm run build:admin`, then the full suite once under `nice`
+(a known-flaky test may be re-run alone, say so); commit nothing; report with the same line but `local full run` instead of
+`CI run <id>`; then remove the worktree and drop both release DBs. Say in the reply why the fallback was used.
+
 Planning opens the `develop` → `main` PR only for the hash that passed, and only on the owner's yes. An urgent fix may
 go outside the two windows when the owner says so; it still gets a release check.
+
+**Builds are unchanged by this:** §4 still applies (tsc, lint, new tests, the area's tests; no full suite per build unless the
+brief says `Full suite: yes` or a shared foundation is touched). A build that needs a full suite may use a GitHub run of its
+own branch only when its brief allows pushing and dispatching that branch (this brief did); otherwise run it locally as before.
