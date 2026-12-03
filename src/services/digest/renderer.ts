@@ -178,9 +178,11 @@ const C = {
 };
 
 /**
- * The five fixed footer links (owner, 29 Oct 2026). They are NOT story or ad links: no UTM, and the
- * link checks permit exactly these URLs (string-equal) and nothing broader — any other social URL in a
- * template is still refused. Icons are small PNGs in public/email/, served from the asset host.
+ * The five fixed footer links (owner, 29 Oct 2026). They are NOT story or ad links, and the link checks
+ * permit exactly these URLs (string-equal) and nothing broader — any other social URL in a template is
+ * still refused. Four of them carry no UTM; the website link is drawn with the digest UTM and
+ * `utm_content=footer` (owner, 16 Nov 2026), so visits from it count as digest visits. Icons are small
+ * PNGs in public/email/, served from the asset host.
  */
 export const SOCIAL_LINKS = [
   { key: 'facebook', label: 'Facebook', href: 'https://www.facebook.com/taxscan/' },
@@ -592,7 +594,7 @@ export function renderDigest(input: RenderInput): RenderedDigest {
   const shell = input.template
     ? templateLinks(input.template.html, { utmCampaign, mode, assetBaseUrl: input.assetBaseUrl ?? null })
     : BUILTIN_TEMPLATE_HTML;
-  const html = fillTemplate(shell, templateValues({ audience, subject, preheader, dateText, main, icymi, postal, logoUrl, homeHref, ad, defaultPic, assetBaseUrl: input.assetBaseUrl ?? null }));
+  const html = fillTemplate(shell, templateValues({ audience, subject, preheader, dateText, main, icymi, postal, logoUrl, homeHref, utmCampaign, ad, defaultPic, assetBaseUrl: input.assetBaseUrl ?? null }));
   const text = renderText({ audience, dateText, main, icymi, postal, homeHref, ads: textAds });
 
   const htmlBytes = Buffer.byteLength(html, 'utf8');
@@ -740,6 +742,8 @@ type HtmlParts = {
   postal: string;
   logoUrl: string | null;
   homeHref: string;
+  /** The digest's UTM campaign (`digest-<date>-<aud>`): the footer website link carries it. */
+  utmCampaign: string;
   ad: (slot: AdSlot) => string;
   /** The 1600 x 840 default story picture (null: the brand block is drawn instead). */
   defaultPic: string | null;
@@ -1027,12 +1031,13 @@ function templateValues(p: HtmlParts): Record<TemplatePlaceholder, string> {
   }
   const beforeFooter = AD_SLOTS.filter((s) => s.position === 'beforeFooter').map((s) => p.ad(s)); // AD SLOT HOOK (task 9)
 
-  // Five fixed links, centred, small, each icon with alt text; no UTM. Needs the asset host for the icons.
+  // Five fixed links, centred, small, each icon with alt text. Four carry no UTM; the website link carries the digest UTM
+  // with content=footer (owner, 16 Nov 2026). Needs the asset host for the icons.
   const social = p.assetBaseUrl
     ? `<tr><td class="ts-pad" data-social="1" align="center" style="${WRAP}padding:20px 20px 4px 20px;background-color:${C.page};text-align:center;">` +
       SOCIAL_LINKS.map(
         (l) =>
-          `<a href="${esc(l.href)}" style="display:inline-block;margin:0 5px;text-decoration:none;"><img src="${esc(`${p.assetBaseUrl}/email/social-${l.key}.png`)}" width="${SOCIAL_ICON_SIZE}" height="${SOCIAL_ICON_SIZE}" alt="${esc(l.label)}" style="display:block;width:${SOCIAL_ICON_SIZE}px;height:${SOCIAL_ICON_SIZE}px;border:0;outline:none;text-decoration:none;font-family:${FONT};font-size:12px;color:${C.muted};"></a>`,
+          `<a href="${esc(l.key === 'website' ? withUtm(l.href, { campaign: p.utmCampaign, content: 'footer' }) : l.href)}" style="display:inline-block;margin:0 5px;text-decoration:none;"><img src="${esc(`${p.assetBaseUrl}/email/social-${l.key}.png`)}" width="${SOCIAL_ICON_SIZE}" height="${SOCIAL_ICON_SIZE}" alt="${esc(l.label)}" style="display:block;width:${SOCIAL_ICON_SIZE}px;height:${SOCIAL_ICON_SIZE}px;border:0;outline:none;text-decoration:none;font-family:${FONT};font-size:12px;color:${C.muted};"></a>`,
       ).join('') +
       `</td></tr>`
     : '';
