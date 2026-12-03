@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue';
+import { loginRefusalMessage, safeRedirectTo } from './ssoView';
 
 export type UserSummary = {
   id: string;
@@ -6,6 +7,8 @@ export type UserSummary = {
   role: 'ADMIN' | 'PUBLISHER';
   passwordResetRequired: boolean;
   lastLoginAt: string | null;
+  /** "Sign in with Taxscan CMS": the switch, and whether THIS user is linked (email = what the CMS last reported). Absent on older servers = off. */
+  sso?: { mode: 'off' | 'both' | 'sso_only'; linked: boolean; email: string | null };
   /** Server switches the menu needs (the endpoints answer 404 when off). */
   features?: { whatsappQueue?: boolean; whatsappPremium?: boolean; linkedinPosting?: boolean; facebookPosting?: boolean; telegramPosting?: boolean; socialPicture?: boolean };
 };
@@ -74,6 +77,12 @@ export function useAuth() {
     if (res.status === 429) {
       throw new AuthError(429, 'Too many login attempts from this device. Try again shortly.');
     }
+    if (res.status === 403) {
+      // sso_required (password sign-in is turned off) and cms_deactivated (the CMS says the person is no longer active) carry a
+      // sentence written by the server: show it as it is. Any other 403 keeps today's wording.
+      const body = await res.json().catch(() => null);
+      throw new AuthError(403, loginRefusalMessage(403, body) ?? 'Login failed. Please try again.');
+    }
     if (!res.ok) {
       throw new AuthError(res.status, 'Login failed. Please try again.');
     }
@@ -87,16 +96,27 @@ export function useAuth() {
     if (me) user.value = me;
   }
 
-  async function logout(): Promise<void> {
+  /**
+   * Ends the Push session. Resolves to the address the browser must go to next, or null (the usual case: stay in the SPA and show
+   * the login screen). A session the CMS opened is answered 200 `{redirectTo}`, the CMS's end-of-session address, so the CMS ends
+   * its side of it too; only a string starting http:// or https:// is accepted. The caller navigates (full page, not the router).
+   */
+  async function logout(): Promise<string | null> {
+    let redirectTo: string | null = null;
     try {
-      await fetch('/api/auth/logout', {
+      const res = await fetch('/api/auth/logout', {
         method: 'POST',
         credentials: 'include',
       });
+      if (res.status === 200) {
+        const body = await res.json().catch(() => null);
+        redirectTo = safeRedirectTo((body as { redirectTo?: unknown } | null)?.redirectTo);
+      }
     } catch {
       // best-effort; clearing local state below is what matters
     }
     user.value = null;
+    return redirectTo;
   }
 
   async function changePassword(

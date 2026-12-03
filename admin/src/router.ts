@@ -12,6 +12,7 @@ import Ads from './views/Ads.vue';
 import Templates from './views/Templates.vue';
 import Today from './views/Today.vue';
 import ChangePassword from './views/ChangePassword.vue';
+import Account from './views/Account.vue';
 import AcceptInvite from './views/AcceptInvite.vue';
 import Users from './views/Users.vue';
 import Activity from './views/Activity.vue';
@@ -39,6 +40,9 @@ export const router = createRouter({
       name: 'change-password',
       component: ChangePassword,
     },
+    // Account → CMS sign-in ("Sign in with Taxscan CMS"): any signed-in role. The menu item shows only while the server's SSO switch
+    // is on; the screen itself says so plainly when it is reached with the switch off.
+    { path: '/account', name: 'account', component: Account },
     // Today is the landing screen (brief 2026-12-03-today-screen); the retired Dashboard's address still lands there.
     { path: '/', redirect: '/today' },
     { path: '/dashboard', redirect: '/today' },

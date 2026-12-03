@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import bcrypt from 'bcrypt';
@@ -16,6 +17,8 @@ import { recordAudit } from '../lib/audit';
 import { hashInviteToken } from '../lib/invites';
 import { requestClientIp } from '../lib/clientIp';
 import { telegramActive } from '../services/telegram/pages';
+import { SSO_MESSAGES } from '../services/sso/messages';
+import { buildEndSessionUrl } from '../services/sso/provider';
 
 const BCRYPT_COST = 12;
 
@@ -40,11 +43,26 @@ export function createAuthRouter(
   const router = Router();
   const limiter = makeLoginLimiter(opts.loginPerMin ?? env.rateLimit.loginPerMin);
 
+  /**
+   * GET /api/auth/methods — which sign-in doors are open, for the login and accept-invite pages (public, no secrets). With SSO off it
+   * answers `{sso:'off'}` and nothing else, so the SPA shows no CMS button. With it on it also carries the refusal sentences, keyed by
+   * the `?sso_error=` code a refused sign-in returns with, so the wording lives in one place (`services/sso/messages.ts`).
+   */
+  router.get('/methods', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const mode = env.sso.mode;
+    return res.json(mode === 'off' ? { sso: 'off' } : { sso: mode, messages: SSO_MESSAGES });
+  });
+
   router.post('/login', limiter, async (req, res, next) => {
     try {
       const parsed = LoginSchema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ error: 'invalid_request', issues: parsed.error.issues });
+      }
+      // sso_only: the password form is closed (the bearer ADMIN_TOKEN is untouched; moving SSO_MODE back to `both` is the break-glass).
+      if (env.sso.mode === 'sso_only') {
+        return res.status(403).json({ error: 'sso_required', message: SSO_MESSAGES.sso_required });
       }
       const email = parsed.data.email.toLowerCase().trim();
       const password = parsed.data.password;
@@ -75,6 +93,19 @@ export function createAuthRouter(
           ipAddress,
         });
         return res.status(401).json({ error: 'invalid_credentials' });
+      }
+      // The CMS said (the 10-minute check) this person is no longer active: the password door is closed for them too, until an
+      // administrator unlinks the CMS account or the CMS itself signs them in again. Only while SSO is on (off = today's behaviour).
+      if (env.sso.mode !== 'off' && user.cmsActive === false) {
+        await recordAudit({
+          userId: user.id,
+          action: 'SSO_LOGIN_REFUSED',
+          resourceType: 'user',
+          resourceId: user.id,
+          metadata: { reason: 'cms_deactivated', purpose: 'password' },
+          ipAddress,
+        });
+        return res.status(403).json({ error: 'cms_deactivated', message: SSO_MESSAGES.cms_deactivated });
       }
 
       const { token } = await createSession(user.id, {
@@ -114,6 +145,7 @@ export function createAuthRouter(
       const raw = (req.signedCookies as Record<string, unknown> | undefined)?.[
         SESSION_COOKIE_NAME
       ];
+      const viaSso = req.session?.via === 'sso';
       if (typeof raw === 'string') {
         await revokeSession(raw);
       }
@@ -123,6 +155,17 @@ export function createAuthRouter(
         action: 'LOGOUT',
         ipAddress: requestClientIp(req),
       });
+      // A CMS sign-in also ends Push's session AT the CMS (contract §8, no-hint form): the SPA follows `redirectTo`. The Push session
+      // is already gone, so a CMS that cannot be reached only means a plain 204 — logging out never fails because of the CMS.
+      if (viaSso && env.sso.mode !== 'off') {
+        try {
+          const redirectTo = await buildEndSessionUrl(randomBytes(16).toString('base64url'));
+          if (redirectTo) return res.status(200).json({ redirectTo });
+        } catch {
+          // eslint-disable-next-line no-console
+          console.warn('[sso] logout: could not build the CMS end-session URL; signed out of Push only');
+        }
+      }
       return res.status(204).end();
     } catch (err) {
       return next(err);
@@ -137,6 +180,11 @@ export function createAuthRouter(
       role: u.role,
       lastLoginAt: u.lastLoginAt,
       passwordResetRequired: u.passwordResetRequired,
+      // "Sign in with Taxscan CMS": the mode and whether THIS user is linked (never a token; the address is what the CMS last reported).
+      sso:
+        env.sso.mode === 'off'
+          ? { mode: 'off', linked: false, email: null }
+          : { mode: env.sso.mode, linked: u.cmsSub !== null, email: u.cmsEmail },
       // Switches the SPA needs for its menu (the endpoints themselves answer 404 when off).
       features: {
         whatsappQueue: env.whatsapp.queueEnabled,
@@ -238,6 +286,10 @@ export function createAuthRouter(
       const parsed = AcceptInviteSchema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ error: 'invalid_request', issues: parsed.error.issues });
+      }
+      // sso_only closes the password door for new people too: they accept with Taxscan CMS instead.
+      if (env.sso.mode === 'sso_only') {
+        return res.status(403).json({ error: 'sso_required', message: SSO_MESSAGES.sso_required });
       }
       const now = new Date();
       const ipAddress = requestClientIp(req);

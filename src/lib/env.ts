@@ -696,6 +696,79 @@ export function parseLinkedInHeadroom(src: NodeJS.ProcessEnv, page: keyof typeof
   return { value: dflt, note: `${name} is not a whole number from 1 to ${LINKEDIN_DAILY_LIMIT} (using ${dflt})` };
 }
 
+// ─── "Sign in with Taxscan CMS" (brief 2026-12-03-cms-sso; contract CMS OIDC v1) ─────────────────────────────────────────────
+
+export type SsoMode = 'off' | 'both' | 'sso_only';
+
+export type SsoEnv = {
+  /** The EFFECTIVE mode: `off` whenever the request is invalid or a variable is missing (never half-on). */
+  mode: SsoMode;
+  /** What SSO_MODE asked for, trimmed and lower-cased ('' = unset). Only the boot line reads it. */
+  requested: string;
+  /** Why the effective mode is `off` although something else was asked for. Names variables, never values. */
+  off: string | null;
+  /** The CMS issuer, compared as an EXACT string (`iss` in every token and in the callback). */
+  issuer: string;
+  clientId: string;
+  /** Railway only. Never logged, never in a URL, never in the browser. */
+  clientSecret: string;
+  /** Must equal the registered redirect URI character for character. Never built from `Host` / `X-Forwarded-*`. */
+  redirectUri: string;
+  /** Must equal the registered post-logout URI character for character. */
+  postLogoutUri: string;
+};
+
+const SSO_DEFAULT_REDIRECT_URI = 'https://push.taxscan.in/api/auth/sso/callback';
+const SSO_DEFAULT_POST_LOGOUT_URI = 'https://push.taxscan.in/admin/login';
+
+/** https always; plain http only on a loopback host outside production (the tests' fake provider, a developer's machine). */
+export function ssoUrlOk(raw: string, production: boolean): boolean {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (u.username || u.password || u.hash) return false;
+  if (u.protocol === 'https:') return true;
+  return !production && u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost' || u.hostname === '[::1]');
+}
+
+/**
+ * The switch and its settings (brief 2026-12-03-cms-sso §1). `SSO_MODE` = off (default) | both | sso_only. Any mode other than off
+ * with a missing or malformed value stays OFF, and `off` names the variable (never its value): the one boot line prints it, and
+ * nothing is ever half-configured. Pure (takes the source as a parameter).
+ */
+export function parseSsoConfig(src: NodeJS.ProcessEnv): SsoEnv {
+  const production = (src.NODE_ENV ?? '') === 'production';
+  const requested = (src.SSO_MODE ?? '').trim().toLowerCase();
+  const issuer = (src.SSO_ISSUER ?? '').trim();
+  const clientId = (src.SSO_CLIENT_ID ?? '').trim();
+  const clientSecret = (src.SSO_CLIENT_SECRET ?? '').trim();
+  const redirectUri = (src.SSO_REDIRECT_URI ?? '').trim() || SSO_DEFAULT_REDIRECT_URI;
+  const postLogoutUri = (src.SSO_POST_LOGOUT_URI ?? '').trim() || SSO_DEFAULT_POST_LOGOUT_URI;
+  const base = { requested, issuer, clientId, clientSecret, redirectUri, postLogoutUri };
+  if (requested === '' || requested === 'off') return { ...base, mode: 'off', off: null };
+  if (requested !== 'both' && requested !== 'sso_only') return { ...base, mode: 'off', off: 'SSO_MODE must be off, both or sso_only' };
+  const missing: string[] = [];
+  if (!issuer) missing.push('SSO_ISSUER');
+  if (!clientId) missing.push('SSO_CLIENT_ID');
+  if (!clientSecret) missing.push('SSO_CLIENT_SECRET');
+  if (missing.length) return { ...base, mode: 'off', off: `${missing.join(', ')} not set` };
+  const bad: string[] = [];
+  if (!ssoUrlOk(issuer, production)) bad.push('SSO_ISSUER');
+  if (!ssoUrlOk(redirectUri, production)) bad.push('SSO_REDIRECT_URI');
+  if (!ssoUrlOk(postLogoutUri, production)) bad.push('SSO_POST_LOGOUT_URI');
+  if (bad.length) return { ...base, mode: 'off', off: `${bad.join(', ')} is not a valid https URL` };
+  return { ...base, mode: requested, off: null };
+}
+
+/** The one boot line: `[sso] off` / `[sso] off (…why…)` / `[sso] both (issuer …, client …)`. Never the secret. */
+export function ssoBootLine(sso: Pick<SsoEnv, 'mode' | 'requested' | 'off' | 'issuer' | 'clientId'>): string {
+  if (sso.mode === 'off') return sso.off ? `[sso] off (SSO_MODE=${sso.requested} was asked for, but ${sso.off})` : '[sso] off';
+  return `[sso] ${sso.mode} (issuer ${sso.issuer}, client ${sso.clientId})`;
+}
+
 export const env = {
   port: Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 3000,
   nodeEnv: process.env.NODE_ENV ?? 'development',
@@ -924,6 +997,7 @@ export const env = {
     // Batches per nightly run; 0 = until clear. ~50 events/day, so 50 × 1,000 is ample.
     maxBatches: nonNegIntEnv('DIGEST_RETENTION_MAX_BATCHES', 50),
   },
+  sso: parseSsoConfig(process.env),
   audit: {
     // Default ON so a deploy without the env var still gets retention
     // sweeping. Set AUDIT_LOG_SWEEPER_ENABLED=false to disable.

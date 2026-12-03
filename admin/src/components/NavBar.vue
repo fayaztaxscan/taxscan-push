@@ -24,7 +24,9 @@ function inGroup(paths: string[]): boolean {
   return paths.some((p) => route.path === p || route.path.startsWith(p + '/'));
 }
 const adminActive = computed(() => inGroup(['/users', '/activity']));
-const accountActive = computed(() => inGroup(['/guide', '/change-password']));
+const accountActive = computed(() => inGroup(['/guide', '/account', '/change-password']));
+// "Sign in with Taxscan CMS": the Account item exists only while the server's switch is on (off = today's menu exactly).
+const ssoOn = computed(() => (user.value?.sso?.mode ?? 'off') !== 'off');
 
 // ---- Phone or not ---------------------------------------------------------------------------------------------------
 const PHONE_QUERY = '(max-width: 720px)';
@@ -75,7 +77,12 @@ watch(() => route.fullPath, closeAll);
 
 async function onLogout() {
   closeAll();
-  await logout();
+  const redirectTo = await logout();
+  // A session the CMS opened also ends at the CMS: leave the SPA for its end-of-session address, which returns to /admin/login.
+  if (redirectTo) {
+    window.location.assign(redirectTo);
+    return;
+  }
   router.push({ name: 'login' });
 }
 </script>
@@ -129,6 +136,7 @@ async function onLogout() {
           <!-- Only where the top row has had to drop the email (narrow tablets); app.css hides this line above that. -->
           <span v-if="user" class="nav-panel-email">{{ user.email }}</span>
           <router-link to="/guide" @click="closeAll">Guide</router-link>
+          <router-link v-if="ssoOn" to="/account" @click="closeAll">CMS sign-in</router-link>
           <router-link to="/change-password" @click="closeAll">Change password</router-link>
           <button type="button" class="logout" @click="onLogout">Log out</button>
         </NavDropdown>
@@ -175,6 +183,7 @@ async function onLogout() {
             </span>
             <div class="nav-group-links">
               <router-link to="/guide" @click="closeAll">Guide</router-link>
+              <router-link v-if="ssoOn" to="/account" @click="closeAll">CMS sign-in</router-link>
               <router-link to="/change-password" @click="closeAll">Change password</router-link>
               <button type="button" class="logout" @click="onLogout">Log out</button>
             </div>
