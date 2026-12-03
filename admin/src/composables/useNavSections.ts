@@ -5,7 +5,7 @@ import { useAuth, type UserSummary } from './useAuth';
 /**
  * The menu's three tabbed sections (Push, Social, Email) and the "open the screen you used last" memory.
  *
- * Dashboard and Reports are single screens and Admin/Account live in dropdowns, so none of them is a section here.
+ * Today and Reports are single screens and Admin/Account live in dropdowns, so none of them is a section here.
  * Routes are untouched: a tab is just a route path. A tab shows only while its server switch is on (`feature`, from
  * /api/auth/me → features) and for the roles it names (`roles`); a section with no tab left disappears (that is how
  * Social vanishes while every channel is off).

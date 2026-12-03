@@ -445,8 +445,8 @@ test.describe('coming back to the screen', () => {
     const w = newWorld();
     await openDigests(page, w);
     await page.evaluate(() => ((window as unknown as { __sameDocument: boolean }).__sameDocument = true));
-    await page.locator('a[href="/dashboard"]').first().click();
-    await page.waitForURL(/\/dashboard$/);
+    await page.locator('a[href="/today"]').first().click();
+    await page.waitForURL(/\/today$/);
     await expect(page.locator('#digest-today')).toHaveCount(0);
     const historyBefore = w.seen.history;
     await later(page, 31);

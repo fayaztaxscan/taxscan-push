@@ -54,7 +54,7 @@ test.afterAll(async () => {
   await prisma.$disconnect();
 });
 
-test('compose, send via UI, then dashboard shows the new campaign with a CTR', async ({
+test('compose, send via UI, then Today counts the push and Campaigns shows it', async ({
   page,
 }) => {
   const api = await pwRequest.newContext({ baseURL: 'http://localhost:3000' });
@@ -83,7 +83,7 @@ test('compose, send via UI, then dashboard shows the new campaign with a CTR', a
     await page.fill('input[type=email]', E2E_ADMIN_EMAIL);
     await page.fill('input[type=password]', E2E_ADMIN_PASSWORD);
     await Promise.all([
-      page.waitForURL(/\/dashboard$/),
+      page.waitForURL(/\/today$/),
       page.click('button[type=submit]'),
     ]);
 
@@ -123,12 +123,11 @@ test('compose, send via UI, then dashboard shows the new campaign with a CTR', a
     });
     expect(trackRes.status()).toBe(204);
 
-    // 5) Dashboard reflects the new campaign with a CTR.
-    await page.click('a[href="/dashboard"]');
+    // 5) Today's "So far today" counts the push (the Dashboard's recent-campaigns table was retired, brief 2026-12-03-today-screen).
+    await page.click('a[href="/today"]');
     await page.click('button:has-text("Refresh")');
-    const row = page.locator('table tbody tr', { hasText: uniqueTitle }).first();
-    await expect(row).toBeVisible();
-    await expect(row.locator('td').last()).toHaveText(/100\.0%|^\d+\.\d+%$/);
+    const pushes = page.locator('.sofar-line', { hasText: 'Pushes' });
+    await expect(pushes).toContainText(/\d+ sent · \d+ clicks?/);
 
     // 6) Campaigns page shows the same row. Campaigns is a Push screen: Push (opens the screen last used, Compose), then its tab.
     await page.locator('a[data-group="push"]').click();

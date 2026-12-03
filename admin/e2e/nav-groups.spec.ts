@@ -3,7 +3,7 @@ import { randomBytes } from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
 
-// The admin menu: a top row of sections (Dashboard, Push, Social, Email, Reports, Admin ▾, Account ▾) and, under it, a tab row
+// The admin menu: a top row of sections (Today, Push, Social, Email, Reports, Admin ▾, Account ▾) and, under it, a tab row
 // with the screens of the section you are in; on a phone (720px and below) the top row is the brand and ☰. Needs the usual e2e
 // stack (backend + DB + Vite on :5173), like users.spec.ts.
 //
@@ -139,7 +139,7 @@ for (const width of [1280, 1366, 1440]) {
     await expect(tab(page, 'Social', 'Telegram')).toBeVisible();
 
     await expect(page.locator('.nav-toggle')).toHaveCount(0);
-    for (const n of ['Dashboard', 'Push', 'Social', 'Email', 'Reports']) await expect(topLink(page, n)).toBeVisible();
+    for (const n of ['Today', 'Push', 'Social', 'Email', 'Reports']) await expect(topLink(page, n)).toBeVisible();
     await expect(dropBtn(page, 'Admin')).toBeVisible();
     await expect(dropBtn(page, 'Account')).toBeVisible();
     await expect(page.locator('.role-badge')).toBeVisible();
@@ -201,7 +201,7 @@ test('721px, 768px and 1024px (tablets): still the full menu, no hamburger, noth
 // ---- 2. Reachability -----------------------------------------------------------------------------------------------
 
 const ALL_SCREENS = [
-  '/dashboard', '/compose', '/review', '/queue', '/campaigns', '/whatsapp', '/linkedin', '/facebook', '/telegram',
+  '/today', '/compose', '/review', '/queue', '/campaigns', '/whatsapp', '/linkedin', '/facebook', '/telegram',
   '/reports', '/digests', '/ads', '/templates', '/users', '/activity', '/guide', '/change-password',
 ];
 const SECTION_OF: Record<string, { key: string; label: string } | undefined> = {};
@@ -240,9 +240,9 @@ async function clickTo(page: Page, target: string): Promise<number> {
 
 test('every screen is reachable within two clicks from any kind of screen; Push screens are one click apart', async ({ browser }) => {
   const page = await openAs(browser, 'ADMIN', { width: 1440, features: ALL });
-  // One start per kind of screen: those with no tab row (Dashboard stands for Reports/Users/Activity/Guide/Change password,
+  // One start per kind of screen: those with no tab row (Today stands for Reports/Users/Activity/Guide/Change password,
   // which share its menu) and one in each of the three tabbed sections.
-  for (const start of ['/dashboard', '/compose', '/whatsapp', '/digests']) {
+  for (const start of ['/today', '/compose', '/whatsapp', '/digests']) {
     for (const target of ALL_SCREENS) {
       if (target === start) continue;
       await page.goto(start);
@@ -268,7 +268,7 @@ test('every screen is reachable within two clicks from any kind of screen; Push 
 
 test('a section link opens the screen last used in it, and the first screen when nothing is remembered', async ({ browser }) => {
   const page = await openAs(browser, 'ADMIN', { features: ALL });
-  await page.goto('/dashboard');
+  await page.goto('/today');
   // Nothing remembered yet: first screen of each section.
   await expect(topLink(page, 'Push')).toHaveAttribute('href', '/compose');
   await expect(topLink(page, 'Social')).toHaveAttribute('href', '/whatsapp');
@@ -277,8 +277,8 @@ test('a section link opens the screen last used in it, and the first screen when
   await topLink(page, 'Push').click();
   await tab(page, 'Push', 'Queue').click();
   await expect(page).toHaveURL(/\/queue$/);
-  await topLink(page, 'Dashboard').click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await topLink(page, 'Today').click();
+  await expect(page).toHaveURL(/\/today$/);
   await topLink(page, 'Push').click();
   await expect(page).toHaveURL(/\/queue$/);
   expect(await page.evaluate(() => window.localStorage.getItem('tsp.nav.last.push'))).toBe('/queue');
@@ -298,7 +298,7 @@ test('a section link opens the screen last used in it, and the first screen when
 
   // A reload or deep link counts too.
   await page.goto('/review');
-  await topLink(page, 'Dashboard').click();
+  await topLink(page, 'Today').click();
   await topLink(page, 'Push').click();
   await expect(page).toHaveURL(/\/review$/);
 });
@@ -316,8 +316,8 @@ test('with storage blocked the menu still works and a section always opens on it
   });
   expect(blocked).toBe(true);
   await expect(tab(page, 'Push', 'Queue')).toBeVisible();
-  await topLink(page, 'Dashboard').click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await topLink(page, 'Today').click();
+  await expect(page).toHaveURL(/\/today$/);
   await topLink(page, 'Push').click();
   await expect(page).toHaveURL(/\/compose$/);
   // The tab row works as ever.
@@ -331,7 +331,7 @@ test('a remembered screen that is no longer available is replaced by the first o
     features: { whatsappQueue: true, linkedinPosting: true },
     seed: { 'tsp.nav.last.social': '/telegram', 'tsp.nav.last.push': '/not-a-screen' },
   });
-  await page.goto('/dashboard');
+  await page.goto('/today');
   await expect(topLink(page, 'Social')).toHaveAttribute('href', '/whatsapp');
   await expect(topLink(page, 'Push')).toHaveAttribute('href', '/compose');
 });
@@ -341,7 +341,7 @@ test('a remembered screen that is no longer available is replaced by the first o
 test('Social and its tabs follow the channel switches; Telegram is a tab only while it is on', async ({ browser }) => {
   // None on: no Social section anywhere.
   let page = await openAs(browser, 'ADMIN', { features: {} });
-  await page.goto('/dashboard');
+  await page.goto('/today');
   await expect(topLink(page, 'Push')).toBeVisible();
   await expect(topLink(page, 'Social')).toHaveCount(0);
   await expect(page.locator('[data-group="social"]')).toHaveCount(0);
@@ -378,12 +378,12 @@ test('Premium group: a tab beside WhatsApp on its own switch; either one alone i
   await expect(tab(page, 'Social', 'WhatsApp')).not.toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('heading', { name: 'WhatsApp · Premium group' })).toBeVisible();
   // It is remembered like any tab.
-  await topLink(page, 'Dashboard').click();
+  await topLink(page, 'Today').click();
   await expect(topLink(page, 'Social')).toHaveAttribute('href', '/whatsapp-premium');
 
   // Premium group alone: Social appears with that one tab, and the section link goes there.
   page = await openAs(browser, 'ADMIN', { features: { whatsappPremium: true } });
-  await page.goto('/dashboard');
+  await page.goto('/today');
   await expect(topLink(page, 'Social')).toHaveAttribute('href', '/whatsapp-premium');
   await topLink(page, 'Social').click();
   await expect(page).toHaveURL(/\/whatsapp-premium$/);
@@ -394,12 +394,12 @@ test('Premium group: a tab beside WhatsApp on its own switch; either one alone i
     features: { whatsappQueue: true },
     seed: { 'tsp.nav.last.social': '/whatsapp-premium' },
   });
-  await page.goto('/dashboard');
+  await page.goto('/today');
   await expect(topLink(page, 'Social')).toHaveAttribute('href', '/whatsapp');
   await page.goto('/whatsapp');
   await expect(tabRow(page, 'Social').getByRole('link')).toHaveText(['WhatsApp']);
   await page.goto('/whatsapp-premium');
-  await expect.poll(() => path(page)).toBe('/dashboard');
+  await expect.poll(() => path(page)).toBe('/today');
 
   // PUBLISHER gets the same tab (the screen is for the whole team).
   page = await openAs(browser, 'PUBLISHER', { features: { whatsappQueue: true, whatsappPremium: true } });
@@ -409,7 +409,7 @@ test('Premium group: a tab beside WhatsApp on its own switch; either one alone i
 
 test('the tab row belongs to Push, Social and Email only', async ({ browser }) => {
   const page = await openAs(browser, 'ADMIN', { features: ALL });
-  for (const p of ['/dashboard', '/reports', '/users', '/activity', '/guide', '/change-password']) {
+  for (const p of ['/today', '/reports', '/users', '/activity', '/guide', '/change-password']) {
     await page.goto(p);
     await expect(topBar(page)).toBeVisible();
     await expect(anyTabRow(page), p).toHaveCount(0);
@@ -428,7 +428,7 @@ test('the tab row belongs to Push, Social and Email only', async ({ browser }) =
 
 test('ADMIN: Admin ▾ holds Users and Activity; Account ▾ holds Guide, Change password and Log out', async ({ browser }) => {
   const page = await openAs(browser, 'ADMIN');
-  await page.goto('/dashboard');
+  await page.goto('/today');
   const admin = dropBtn(page, 'Admin');
   await expect(admin).toHaveAttribute('aria-expanded', 'false');
   await expect(admin).toHaveAttribute('aria-controls', 'nav-admin-menu');
@@ -475,7 +475,7 @@ test('PUBLISHER: no Admin ▾, no Users or Activity anywhere; Account ▾ holds 
 
 test('dropdowns: click, Escape returns focus, outside click, route change; only one open at a time', async ({ browser }) => {
   const page = await openAs(browser, 'ADMIN');
-  await page.goto('/dashboard');
+  await page.goto('/today');
   const admin = dropBtn(page, 'Admin');
   const account = dropBtn(page, 'Account');
   const users = topBar(page).getByRole('link', { name: 'Users', exact: true });
@@ -538,7 +538,7 @@ test('the section you are in is marked, and the current tab says aria-current="p
   await tab(page, 'Push', 'Queue').click();
   await expect(tabRow(page, 'Push').locator('[aria-current="page"]')).toHaveText('Queue');
 
-  // Dashboard and Reports are lit on their own pages.
+  // Today and Reports are lit on their own pages.
   await page.goto('/reports');
   await expect(topLink(page, 'Reports')).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('a[data-group].active')).toHaveCount(0);
@@ -563,7 +563,7 @@ test('keyboard: Tab reaches every item; dropdowns open with Enter or Space, clos
       }),
     );
   }
-  const order = ['Dashboard', 'Push', 'Social', 'Email', 'Reports', 'Admin', 'Account', 'Compose', 'Review', 'Queue', 'Campaigns'];
+  const order = ['Today', 'Push', 'Social', 'Email', 'Reports', 'Admin', 'Account', 'Compose', 'Review', 'Queue', 'Campaigns'];
   let at = -1;
   for (const name of order) {
     const idx = seen.findIndex((s, i) => i > at && s.startsWith(name));
@@ -622,7 +622,7 @@ test('375px: ☰ opens ONE list that fits the screen, with every section heading
   await expect(toggle).toBeVisible();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   // Closed: only the brand, ☰ and the section's tab row. No desktop top row.
-  await expect(topLink(page, 'Dashboard')).toHaveCount(0);
+  await expect(topLink(page, 'Today')).toHaveCount(0);
   await expect(dropBtn(page, 'Account')).toHaveCount(0);
   await expect(tab(page, 'Push', 'Queue')).toBeVisible();
   const closed = await page.evaluate(() => ({
@@ -634,11 +634,11 @@ test('375px: ☰ opens ONE list that fits the screen, with every section heading
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   const menu = page.locator('#nav-menu');
   await expect(menu).toBeVisible();
-  // One list, in the desktop order: Dashboard, the sections with their screens, Reports, Admin, Account.
+  // One list, in the desktop order: Today, the sections with their screens, Reports, Admin, Account.
   for (const h of ['push', 'social', 'email', 'admin', 'account']) await expect(menu.locator(`.nav-label[data-group="${h}"]`)).toBeVisible();
   await expect(menu.locator('.nav-label')).toHaveText(['Push', 'Social', 'Email', 'Admin', 'Account']);
   for (const n of [
-    'Dashboard', ...PUSH_TABS, ...SOCIAL_TABS, ...EMAIL_TABS, 'Reports', 'Users', 'Activity', 'Guide', 'Change password',
+    'Today', ...PUSH_TABS, ...SOCIAL_TABS, ...EMAIL_TABS, 'Reports', 'Users', 'Activity', 'Guide', 'Change password',
   ]) {
     await expect(menu.getByRole('link', { name: n, exact: true })).toBeVisible();
   }
@@ -748,4 +748,23 @@ test('phone to desktop width: the menu swaps trees and nothing is left open', as
   await page.setViewportSize({ width: 375, height: 700 });
   await expect(page.locator('.nav-toggle')).toBeVisible();
   await expect(page.locator('#nav-menu')).toHaveCount(0);
+});
+
+// ---- Today is the landing screen (brief 2026-12-03-today-screen) ---------------------------------------------------
+
+test('/ and the retired /dashboard land on Today; the menu says Today and a PUBLISHER bounced from an ADMIN screen lands there too', async ({ browser }) => {
+  const page = await openAs(browser, 'ADMIN', { features: ALL });
+  for (const start of ['/', '/dashboard']) {
+    await page.goto(start);
+    await expect.poll(() => path(page)).toBe('/today');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Today · /);
+  }
+  await expect(topLink(page, 'Today')).toHaveAttribute('href', '/today');
+  await expect(topLink(page, 'Dashboard')).toHaveCount(0);
+  // The screen answered: either the calm line or a Needs-you list, and always the So-far-today block.
+  await expect(page.getByRole('heading', { name: 'So far today' })).toBeVisible();
+
+  const pub = await openAs(browser, 'PUBLISHER', { features: ALL });
+  await pub.goto('/users');
+  await expect.poll(() => path(pub)).toBe('/today');
 });

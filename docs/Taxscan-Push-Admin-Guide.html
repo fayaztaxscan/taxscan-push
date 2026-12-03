@@ -98,14 +98,14 @@
     <div class="box info">
       <span class="box-t">The 30-second version</span>
       The system reads Taxscan's articles automatically and pushes only the important ones to your readers'
-      browsers, paced sensibly so nobody is annoyed. Your job is light: <strong>glance at the Dashboard</strong>
-      to check things are healthy, and <strong>clear the Review queue</strong> (decide on the few articles the
+      browsers, paced sensibly so nobody is annoyed. Your job is light: <strong>open Today</strong>
+      to see whether anything needs you, and <strong>clear the Review queue</strong> (decide on the few articles the
       system wasn't sure about). You can also <strong>send anything yourself, instantly</strong>, whenever you want.
     </div>
   </div>
   <div class="cover-meta">
     Admin URL: <strong>https://push.taxscan.in/admin/</strong> &nbsp;·&nbsp; Audience: editors &amp; administrators
-    &nbsp;·&nbsp; Version 2.43 &nbsp;·&nbsp; Updated 3 December 2026
+    &nbsp;·&nbsp; Version 2.44 &nbsp;·&nbsp; Updated 3 December 2026
   </div>
 </div>
 
@@ -118,7 +118,7 @@
   <li><span class="n">2</span> Logging in &amp; your account</li>
   <li><span class="n">3</span> The big picture: how notifications go out</li>
   <li><span class="n">4</span> Your daily routine — the 5-minute check</li>
-  <li><span class="n">5</span> Reading the Dashboard (what every number means)</li>
+  <li><span class="n">5</span> Today — the first screen you see</li>
   <li><span class="n">6</span> The Review queue — your main task</li>
   <li><span class="n">7</span> Sending a notification yourself (Compose)</li>
   <li><span class="n">8</span> The other screens — Campaigns, Reports, Reads &amp; Surfaces</li>
@@ -165,16 +165,16 @@ you want to. This guide shows you how.</p>
   <thead><tr><th style="width:25%">Role</th><th>What they can do</th></tr></thead>
   <tbody>
     <tr><td><strong>Administrator</strong></td><td>Everything below, <em>plus</em> add/remove team members and change roles (the <strong>Users</strong> screen), choose who gets the report email, and read the <strong>Activity</strong> log.</td></tr>
-    <tr><td><strong>Publisher</strong></td><td>Use the Dashboard, Review queue, Compose/send, Campaigns, Reports, <strong>Digests</strong> (approve, hold, send), and the digest's <strong>Ads</strong> and <strong>Templates</strong>. Cannot manage other users, choose who gets the report email, or read the Activity log.</td></tr>
+    <tr><td><strong>Publisher</strong></td><td>Use Today, the Review queue, Compose/send, Campaigns, Reports, <strong>Digests</strong> (approve, hold, send), and the digest's <strong>Ads</strong> and <strong>Templates</strong>. Cannot manage other users, choose who gets the report email, or read the Activity log.</td></tr>
   </tbody>
 </table>
 <div class="box tip"><span class="box-t">Tip — finding your way around the top menu</span>
-  The bar at the top lists the <strong>sections</strong>: <strong>Dashboard</strong>, <strong>Push</strong>, <strong>Social</strong>,
+  The bar at the top lists the <strong>sections</strong>: <strong>Today</strong>, <strong>Push</strong>, <strong>Social</strong>,
   <strong>Email</strong> and <strong>Reports</strong>. Click a section and it opens <strong>the screen you used last in it</strong> (the first
   time: <em>Compose</em>, the first social channel, <em>Digests</em>). A second row of <strong>tabs</strong> just under the bar shows the screens
   of the section you are in: <strong>Push</strong> (Compose, Review, Queue, Campaigns); <strong>Social</strong> (WhatsApp, LinkedIn, Facebook and
   Telegram &mdash; each tab appears only when that channel is switched on, and the whole section is hidden when none is);
-  <strong>Email</strong> (Digests, Ads, Templates). Dashboard and Reports have no tabs. On the right, <strong>Account ▾</strong> holds your
+  <strong>Email</strong> (Digests, Ads, Templates). Today and Reports have no tabs. On the right, <strong>Account ▾</strong> holds your
   email and role, <strong>Guide</strong>, <strong>Change password</strong> and <strong>Log out</strong>; administrators also see
   <strong>Admin ▾</strong> (Users, Activity). Click one to open it, press <em>Esc</em> to close it. The section you are in is highlighted, and
   so is its tab. On a phone the tabs of your section stay under the top bar, and the ☰ button lists the sections, then Admin and Account.</div>
@@ -227,65 +227,57 @@ These go out immediately to everyone.</p>
 <section class="page-break">
 <h2>4 &nbsp;Your daily routine — the 5-minute check</h2>
 <p>You don't need to babysit the system. A short daily glance is enough:</p>
-<div class="step"><b>1. Open the Dashboard.</b> Look at the coloured dots next to each number.
-  <span class="dot g"></span><strong>green</strong> = healthy. If everything's green, you're done with this part.</div>
+<div class="step"><b>1. Open the admin: it opens on Today.</b> If it says <em>"Nothing needs you right now"</em>, you're
+  done with this part. Otherwise each row says what is wrong and has one button that takes you there.</div>
 <div class="step"><b>2. Open the Review queue.</b> Decide on anything waiting there — <em>Approve</em> the good
   analysis pieces, <em>Push now</em> the urgent ones, <em>Reject</em> the rest. Aim to leave it empty.</div>
 <div class="step"><b>3. (Optional) Send anything special.</b> Big breaking story? Use Compose to send it yourself.</div>
 <div class="box tip"><span class="box-t">That's the whole job</span>
-  Glance at the Dashboard, clear the Review queue. Everything else runs automatically.</div>
+  Look at Today, clear the Review queue. Everything else runs automatically.</div>
 </section>
 
 <!-- 5 -->
 <section class="page-break">
-<h2>5 &nbsp;Reading the Dashboard</h2>
-<p>The Dashboard is your health monitor. Each metric card has a small <strong>(i)</strong> icon — hover it for a
-plain explanation. Cards that have a target show a <strong>coloured dot</strong>:</p>
-<p>
-  <span class="dot g"></span><strong>Green</strong> — on target &nbsp;&nbsp;
-  <span class="dot a"></span><strong>Amber</strong> — warning, keep an eye on it &nbsp;&nbsp;
-  <span class="dot r"></span><strong>Red</strong> — below target, needs attention
-</p>
+<h2>5 &nbsp;Today — the first screen you see</h2>
+<p>Opening the admin lands on <strong>Today</strong> (old <em>Dashboard</em> bookmarks land here too). It answers one
+question: <em>does anything need me right now, and is today going normally?</em> It refreshes when you open it, when you
+press <strong>Refresh</strong>, and when you come back to the tab. The top line says when it last checked
+(<em>"Checked 10:42 IST"</em>).</p>
 
-<h3>What every number means &amp; what to expect</h3>
+<h3>Needs you</h3>
+<p>Each row is one sentence (what is wrong, and what happens if nobody acts) and one button named after the screen it
+opens. The coloured edge on the left says who has to act:</p>
 <table>
-  <thead><tr><th style="width:20%">Card</th><th style="width:18%">Good looks like</th><th>What it means &amp; what to do</th></tr></thead>
+  <thead><tr><th style="width:18%">Edge</th><th>Meaning</th><th style="width:40%">Examples</th></tr></thead>
   <tbody>
-    <tr><td><strong>Active subscribers</strong></td><td>Steadily rising</td>
-        <td>How many people are signed up to receive notifications right now — your live audience. Expect steady growth. A small sudden drop is usually just dead subscriptions being cleaned out, not lost readers.</td></tr>
-    <tr><td><strong>Total sent</strong></td><td>Always rising</td>
-        <td>The running total of notifications delivered since launch. It only ever goes up. A faster climb means more is going out and/or your audience is bigger.</td></tr>
-    <tr><td><strong>Overall CTR</strong><br><span class="muted">click-through rate</span></td><td><span class="dot g"></span>≥ 6% &nbsp; <span class="dot a"></span>4–6%</td>
-        <td>Of the notifications sent, the share that people actually <strong>clicked</strong>. The best gauge of how interesting and relevant your pushes are. If it's low, the headlines or the choice of what to send need work.</td></tr>
-    <tr><td><strong>Opt-in rate</strong></td><td><span class="dot g"></span>≥ 5% &nbsp; <span class="dot a"></span>3–5%</td>
-        <td>Of the people shown the "Allow notifications?" prompt, the share who said <strong>yes</strong>. Measures how convincing the prompt is. Low usually means it appears at an awkward moment.</td></tr>
-    <tr><td><strong>Delivery rate</strong></td><td><span class="dot g"></span>≥ 95% &nbsp; <span class="dot a"></span>90–95%</td>
-        <td>Of the notifications we tried to send, the share that actually <strong>reached the device</strong>. The rest bounce off dead/expired subscriptions. A dip usually self-heals as dead ones are removed.</td></tr>
-    <tr><td><strong>Unsubscribe rate</strong></td><td><span class="dot g"></span>&lt; 0.5%</td>
-        <td>The share of subscribers who opted out or whose subscription died. <strong>Lower is better.</strong> A spike is a fatigue warning — usually too many notifications or content people didn't want.</td></tr>
+    <tr><td><span class="dot r"></span><strong>Red</strong></td><td>A person must act.</td>
+        <td>Today's digest is waiting for approval or failed; a social page's last posts failed or it was stopped; (admins) the off-site backup or the report email failed.</td></tr>
+    <tr><td><span class="dot a"></span><strong>Amber</strong></td><td>It clears by itself; nothing to do yet.</td>
+        <td>A LinkedIn page held by its daily limit until a given time; the digest retrying while Mailercloud is not answering.</td></tr>
+    <tr><td><span class="dot" style="background:#0b2545"></span><strong>Navy</strong></td><td>Work is waiting for the team.</td>
+        <td>Articles in the Review queue; WhatsApp channel posts not marked yet and Premium group stories waiting; a check that could not be read (<em>"Couldn't check the digest. Open Digests."</em>).</td></tr>
+    <tr><td><span class="dot" style="background:#cbd5e1"></span><strong>Grey</strong></td><td>A note.</td>
+        <td>A social page an administrator paused. Publishers see the note only; administrators also get the button (Resume is on the page's screen).</td></tr>
   </tbody>
 </table>
+<p>When nothing needs anyone it says <strong>"Nothing needs you right now. Checked HH:MM IST."</strong> That line is
+never shown while any check could not be read, so it always means the system looked and found nothing.</p>
+<p>A channel that is switched off never makes a row. The backup, report-email and audience-sync rows are for
+administrators only: publishers can't fix them, so they don't see them.</p>
 
-<h3>The lower sections</h3>
+<h3>So far today</h3>
 <ul>
-  <li><strong>Subscriber sources</strong> — where your audience came from. <em>Recaptured</em> (returning visitors
-      who already allowed notifications) is normally the biggest and should keep climbing. <em>Soft prompt</em> =
-      fresh opt-ins from the on-site prompt.</li>
-  <li><strong>30-day subscriber growth</strong> — a simple line of new sign-ups per day. Rising or steady = healthy;
-      flat near zero = sign-ups have stalled.</li>
-  <li><strong>Opt-in funnel</strong> — the journey from "prompt shown" → "accepted" → "subscribed". A big drop
-      between two steps shows where readers are being lost.</li>
-  <li><strong>Recent campaigns</strong> — your latest notifications and how each performed (who it reached, clicks,
-      CTR). Great for spotting which headlines land best.</li>
+  <li><strong>Pushes</strong> — how many notifications went out today (IST day) and how many clicks they have had, and how
+      many people the latest one reached. Before the first push of the morning it says <em>"No pushes yet today (quiet
+      hours until 07:00)"</em>.</li>
+  <li><strong>Digest</strong> — each version's state today, e.g. <em>"Premium sent 09:02 · 1,931 · Free not pressed"</em>.</li>
+  <li><strong>Social posts</strong> — posts made today per channel (with the pages behind it), and how many of today's
+      WhatsApp channel rows are marked.</li>
 </ul>
-<h3>If you see an amber notice at the top</h3>
-<p>It means a background job has failed — most often the nightly off-site backup of the subscriber list. Nothing is
-broken for readers and sends continue as normal, but <strong>pass it to whoever looks after the platform</strong>;
-the desk can't fix it. It can't be dismissed, and clears itself once the problem is fixed.</p>
-
-<div class="box tip"><span class="box-t">Don't over-react to one number</span>
-  Rates need a reasonable volume to be meaningful. One slow day, or a tiny send, can swing a percentage. Look at the
-  trend over several days, not a single reading.</div>
+<div class="box info"><span class="box-t">Where did the Dashboard's numbers go?</span>
+  Today holds no lifetime totals or trends. Each campaign's reach, clicks and click rate are on <strong>Campaigns</strong>;
+  coverage, reads and Google surfaces are on <strong>Reports</strong>. Subscriber trends are moving to a new Audience view
+  on Reports.</div>
 </section>
 
 <!-- 6 -->
@@ -784,7 +776,7 @@ can <strong>Remove devices</strong> (a lost phone); deactivating a user removes 
 changed</em> (after a security key change): tap <strong>Notify me on this device</strong> again on each device. At most
 10 devices per person: an 11th turns the oldest off, and the card says which.</p>
 
-<h3>If the Digests screen (or the Dashboard) shows an amber notice</h3>
+<h3>If the Digests screen shows an amber notice (or Today a red row)</h3>
 <p>The digest uses the same amber notice as the rest of the platform. It stays until the cause is gone and can't be
 dismissed. The common ones:</p>
 <table>
@@ -1250,7 +1242,7 @@ Telegram refuses the picture, the post goes out once more <strong>as text</stron
 
 <h3>Daily checklist</h3>
 <ul>
-  <li>☐ Dashboard — all dots green? (note anything amber/red)</li>
+  <li>☐ Today — "Nothing needs you"? (otherwise follow each row's button)</li>
   <li>☐ Review queue — cleared? (Approve / Push now / Reject)</li>
   <li>☐ Anything urgent to send by hand?</li>
   <li>☐ Digests — today's email approved (before 07:30) or deliberately held?</li>
@@ -1391,14 +1383,14 @@ thing the system can't see is a campaign copied or re-sent by hand inside Mailer
 waiting for its ads: it is built when you press <em>Retry now</em>, with the ads as they are then.</p>
 
 <h3>How often should I check in?</h3>
-<p>Once a day is plenty: a quick Dashboard glance and clearing the Review queue. The system handles the rest.</p>
+<p>Once a day is plenty: a look at Today and clearing the Review queue. The system handles the rest.</p>
 
 <div class="box info" style="margin-top:22px"><span class="box-t">Need help?</span>
   For anything this guide doesn't cover — a number that looks wrong, a screen behaving oddly, or a question about
   strategy — reach out to your administrator.</div>
 
 <p class="muted" style="margin-top:26px; text-align:center; border-top:1px solid #e2e8f0; padding-top:12px">
-  Taxscan Push · Admin User Guide · Version 2.43 · Updated 3 December 2026
+  Taxscan Push · Admin User Guide · Version 2.44 · Updated 3 December 2026
 </p>
 </section>
 

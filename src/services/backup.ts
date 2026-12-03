@@ -298,6 +298,21 @@ export async function lastBackupRun(): Promise<BackupRun | null> {
   return prisma.backupRun.findFirst({ orderBy: { ranAt: 'desc' } });
 }
 
+/** A daily job: two missed runs in a row (no run for 50 hours) is the signal. */
+export const BACKUP_STALE_AFTER_MS = 50 * 60 * 60 * 1000;
+
+export type BackupStatus = { enabled: false; overdue: false; lastRun: null } | { enabled: true; overdue: boolean; lastRun: BackupRun | null };
+
+/**
+ * THE one "is the off-site copy healthy?" read: `GET /api/backup-status` and the Today screen (brief 2026-12-03-today-screen)
+ * both answer from it. `overdue` = no run at all, or the newest is older than 50 hours. A failed newest run is `lastRun.ok === false`.
+ */
+export async function backupStatus(now: Date = new Date(), enabled: boolean = env.backup.enabled): Promise<BackupStatus> {
+  if (!enabled) return { enabled: false, overdue: false, lastRun: null };
+  const run = await lastBackupRun();
+  return { enabled: true, overdue: !run || now.getTime() - run.ranAt.getTime() > BACKUP_STALE_AFTER_MS, lastRun: run };
+}
+
 /**
  * Builds, uploads and records one backup. Records the run whether it succeeded
  * or not — a failed backup that leaves no trace is exactly the hole this whole

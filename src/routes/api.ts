@@ -25,8 +25,9 @@ import {
   validateSurfacesBackfill,
 } from '../services/surfacesBackfill';
 import { lastReportEmailRun, sendScheduledReport } from '../services/reportScheduler';
-import { lastBackupRun } from '../services/backup';
+import { backupStatus } from '../services/backup';
 import { isUrlDeadDefault, pendingQueue } from '../services/pacer';
+import { PENDING_REVIEW_WHERE } from '../services/reviewQueue';
 import { isQuietHours, nextAllowedAt } from '../lib/quietHours';
 import { isAllowedPushUrl } from '../lib/urlAllowlist';
 import { makePublicLimiter } from '../lib/rateLimit';
@@ -505,7 +506,7 @@ export function createApiRouter(
     try {
       const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
       const items = await prisma.campaign.findMany({
-        where: { status: 'DRAFT', sendQueue: 'REVIEW', reviewedAt: null },
+        where: PENDING_REVIEW_WHERE,
         orderBy: { createdAt: 'desc' },
         take: limit,
         select: { id: true, title: true, body: true, url: true, authority: true, createdAt: true },
@@ -826,12 +827,11 @@ export function createApiRouter(
   // "no run at all" must read as a problem once the feature is switched on.
   router.get('/backup-status', requireBearerOrUser(), async (_req, res, next) => {
     try {
-      if (!env.backup.enabled) return res.json({ enabled: false, lastRun: null, overdue: false });
-      const run = await lastBackupRun();
-      // Daily schedule, so two consecutive misses is the signal — short enough
-      // to be actionable, long enough not to cry wolf over one blip.
-      const staleAfterMs = 50 * 60 * 60 * 1000;
-      const overdue = !run || Date.now() - run.ranAt.getTime() > staleAfterMs;
+      // Daily schedule, so two consecutive misses (50 h) is the signal — short enough
+      // to be actionable, long enough not to cry wolf over one blip. One rule, in backupStatus().
+      const st = await backupStatus();
+      if (!st.enabled) return res.json({ enabled: false, lastRun: null, overdue: false });
+      const { overdue, lastRun: run } = st;
       return res.json({
         enabled: true,
         overdue,

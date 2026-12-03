@@ -21,6 +21,7 @@ import { createStaffPushRouter, type StaffPushRouterOptions } from './routes/sta
 import { emailAssetsHandler } from './routes/digestAds';
 import { createSocialPictureRouter, socialImagesHandler, type SocialPictureRouterOptions } from './routes/socialPicture';
 import { createSocialPagesRouter, type SocialPagesRouterOptions } from './routes/socialPages';
+import { createTodayRouter, type TodayRouterOptions } from './routes/today';
 import { env } from './lib/env';
 import { appErrorHandler } from './lib/httpErrors';
 import { requireBearerOrUser } from './lib/auth';
@@ -61,6 +62,8 @@ export type CreateAppOptions = {
   cmsEvents?: CmsEventsRouterOptions;
   // Door N: the CMS's signed digest-notice list (brief 2026-11-09-digest-notice-list) — tests inject config, clock, list, limit.
   cmsNotices?: NoticesRouterOptions;
+  // The Today screen (brief 2026-12-03-today-screen) — tests inject the clock, the sources (fixtures / a throw) and the flags.
+  today?: TodayRouterOptions;
 };
 
 export function createApp(opts: CreateAppOptions = {}): Express {
@@ -127,6 +130,7 @@ export function createApp(opts: CreateAppOptions = {}): Express {
   app.use('/api/staff-push', createStaffPushRouter(opts.staffPush));
   app.use('/api/social-picture', createSocialPictureRouter(opts.socialPicture));
   app.use('/api/social', createSocialPagesRouter(opts.socialPages));
+  app.use('/api/today', createTodayRouter(opts.today));
   app.use(
     '/api',
     createApiRouter({
