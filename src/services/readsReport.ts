@@ -12,6 +12,7 @@ import {
   type GaCredentials,
   type GaReport,
 } from './gaReads';
+import { scheduleCron, scheduleTimeout } from '../lib/lifecycle';
 
 /**
  * The "Reads" report: article pageviews aggregated by bench and by category
@@ -476,11 +477,11 @@ export function startReadsReportCron(): void {
     }
   };
 
-  cron.schedule(env.gaReads.reportCron, () => void run(), { timezone: env.rss.tz });
+  scheduleCron(env.gaReads.reportCron, () => run(), { timezone: env.rss.tz });
   // Boot pass only when the cache is missing or older than half a day, so
   // routine redeploys don't re-query GA every time.
-  setTimeout(() => {
-    void (async () => {
+  scheduleTimeout(() => {
+    return (async () => {
       const row = await getReadsReport(env.rss.portal).catch(() => null);
       // Also rebuild when the cached build is of the OTHER source (READS_SOURCE was flipped).
       const cachedMode = (row?.payload as ReadsPayload | undefined)?.source?.mode ?? 'ga';

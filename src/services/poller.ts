@@ -6,6 +6,7 @@ import { env } from '../lib/env';
 import { safeErrorLog } from '../lib/httpErrors';
 import { dispatchCampaign, type CampaignInput, type DispatchResult } from './send';
 import { classify, isJobPost, topicFromCategories } from './classify';
+import { scheduleCron } from '../lib/lifecycle';
 
 type FeedItem = Parser.Item & { categories?: string[] };
 type FeedOutput = { items: FeedItem[] };
@@ -356,7 +357,7 @@ export function startPoller(): void {
     console.warn('[rss] no feeds configured — set RSS_FEED_<TOPIC>=<url> vars');
     return;
   }
-  cron.schedule(
+  scheduleCron(
     env.rss.cron,
     async () => {
       if (isPolling) {

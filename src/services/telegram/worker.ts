@@ -1,4 +1,3 @@
-import cron from 'node-cron';
 import { Prisma, type TelegramPost } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { env, type TelegramConfig } from '../../lib/env';
@@ -20,6 +19,7 @@ import { alertIfNeeded } from '../social/pageAlerts';
 import { callTelegram, messageBody, photoBody, RETRY_AFTER_CAP_SEC, type TelegramFailure, type TelegramRequest, type TelegramResult } from './client';
 import { PORTAL_TO_PAGE, telegramConfig } from './pages';
 import { buildTelegramPost, captionOf, textOf, type TgPostPayload } from './post';
+import { scheduleCron } from '../../lib/lifecycle';
 
 /**
  * The Telegram channel worker (brief 2026-11-09-telegram-channel, docs/TELEGRAM_POSTING.md). It mirrors the Facebook worker and READS
@@ -410,7 +410,7 @@ export function startTelegramWorker(): void {
     console.log(`[telegram] not active, no posts: ${env.telegram.off ?? 'the configuration is incomplete'}`);
     return;
   }
-  cron.schedule('* * * * *', async () => {
+  scheduleCron('* * * * *', async () => {
     if (ticking) return;
     ticking = true;
     try {

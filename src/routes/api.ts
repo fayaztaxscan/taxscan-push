@@ -39,6 +39,7 @@ import { unknownSocialKeysWithWhatsApp } from '../services/social/pages';
 import { backfillConfigProblem, getBackfillRun, startBackfill, validateBackfillRange } from '../services/cmsViews/backfill';
 import { isViewsSyncRunning } from '../services/cmsViews/sync';
 import { requestClientIp } from '../lib/clientIp';
+import { refuseWhileShuttingDown } from '../lib/lifecycle';
 
 function base64urlByteLength(s: string): number {
   const padded = s + '='.repeat((4 - (s.length % 4)) % 4);
@@ -347,7 +348,7 @@ export function createApiRouter(
     });
   });
 
-  router.post('/send', requireBearerOrUser(), async (req, res, next) => {
+  router.post('/send', requireBearerOrUser(), refuseWhileShuttingDown, async (req, res, next) => {
     try {
       const parsed = SendSchema.safeParse(req.body);
       if (!parsed.success) return badRequest(res, parsed.error);
@@ -578,7 +579,7 @@ export function createApiRouter(
     }
   });
 
-  router.post('/review/:id/push', requireBearerOrUser(), async (req, res, next) => {
+  router.post('/review/:id/push', requireBearerOrUser(), refuseWhileShuttingDown, async (req, res, next) => {
     try {
       const userId = req.user?.id ?? null;
       const quiet = quietHoursBlock(req);
@@ -643,7 +644,7 @@ export function createApiRouter(
     }
   });
 
-  router.post('/queue/:id/push', requireBearerOrUser(), async (req, res, next) => {
+  router.post('/queue/:id/push', requireBearerOrUser(), refuseWhileShuttingDown, async (req, res, next) => {
     try {
       const userId = req.user?.id ?? null;
       const quiet = quietHoursBlock(req);

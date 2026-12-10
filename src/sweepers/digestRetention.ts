@@ -36,6 +36,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { env } from '../lib/env';
 import { safeErrorLog } from '../lib/httpErrors';
+import { scheduleCron } from '../lib/lifecycle';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
@@ -196,7 +197,7 @@ export function startDigestRetentionSweeper(): void {
     return;
   }
   if (!cron.validate(env.digestRetention.cron)) throw new Error(`Invalid DIGEST_RETENTION_CRON: ${env.digestRetention.cron}`);
-  cron.schedule(
+  scheduleCron(
     env.digestRetention.cron,
     async () => {
       if (isSweeping) {

@@ -1,7 +1,7 @@
-import cron from 'node-cron';
 import { env, type AudienceEnv } from '../../lib/env';
 import { runPull, type PullDeps, type PullMode } from './pull';
 import { driftCheck, flushPending, type WriterDeps } from './writer';
+import { scheduleCron, isShuttingDown } from '../../lib/lifecycle';
 
 /**
  * CMS audience sync boot line (docs/CMS_AUDIENCE_SYNC_DESIGN.md §10.1, task 1).
@@ -29,9 +29,9 @@ export function audienceIngestReady(cfg: AudienceEnv = env.audience): boolean {
 }
 
 /** How a cron is started (injectable so tests never start a real one). */
-export type CronStarter = (expression: string, fn: () => void, timezone: string) => { stop: () => void };
+export type CronStarter = (expression: string, fn: () => unknown, timezone: string) => { stop: () => void };
 
-const nodeCronStarter: CronStarter = (expression, fn, timezone) => cron.schedule(expression, fn, { timezone });
+const nodeCronStarter: CronStarter = (expression, fn, timezone) => scheduleCron(expression, fn, { timezone });
 
 export type AudienceStartOptions = {
   startCron?: CronStarter;
@@ -53,7 +53,8 @@ export const FULL_BUSY_RETRIES = 30;
 /** Run a pull from cron; a full load that meets a running pull retries every minute (never skipped silently). */
 export function cronPull(mode: PullMode, deps: PullDeps = {}, attempt = 0, wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<void> {
   return runPull(mode, deps).then(async (r) => {
-    if (r.skipped === 'busy' && mode === 'full' && attempt < FULL_BUSY_RETRIES) {
+    // A shutdown ends the wait-and-retry too: the next release's own 04:30 run is the retry.
+    if (r.skipped === 'busy' && mode === 'full' && attempt < FULL_BUSY_RETRIES && !isShuttingDown()) {
       await wait(60_000);
       await cronPull(mode, deps, attempt + 1, wait);
     }
@@ -92,13 +93,13 @@ export function startAudienceSync(cfg: AudienceEnv = env.audience, opts: Audienc
   const pullsReady = cfg.cms.pullSecret !== '' && cfg.cms.baseUrl !== '';
   const starter = opts.startCron ?? (process.env.NODE_ENV === 'test' ? null : nodeCronStarter);
   if (pullsReady && starter) {
-    starter(INCREMENTAL_CRON, () => void cronPull('incremental', opts.pullDeps).catch(() => undefined), 'Asia/Kolkata');
-    starter(FULL_CRON, () => void cronPull('full', opts.pullDeps).catch(() => undefined), 'Asia/Kolkata');
+    starter(INCREMENTAL_CRON, () => cronPull('incremental', opts.pullDeps).catch(() => undefined), 'Asia/Kolkata');
+    starter(FULL_CRON, () => cronPull('full', opts.pullDeps).catch(() => undefined), 'Asia/Kolkata');
   }
   // The writer (task 6): flushPending and driftCheck never throw and are single-flight.
   if (starter) {
-    starter(WRITER_CRON, () => void flushPending(opts.writerDeps).catch(() => undefined), 'Asia/Kolkata');
-    starter(DRIFT_CRON, () => void driftCheck(opts.writerDeps).catch(() => undefined), 'Asia/Kolkata');
+    starter(WRITER_CRON, () => flushPending(opts.writerDeps).catch(() => undefined), 'Asia/Kolkata');
+    starter(DRIFT_CRON, () => driftCheck(opts.writerDeps).catch(() => undefined), 'Asia/Kolkata');
   }
   console.log(
     `[audience] enabled — CMS webhook ingest on; pulls ${pullsReady ? 'on (incremental hourly at :10, full 04:30 IST)' : 'off (CMS_FEED_PULL_SECRET / CMS_FEED_BASE_URL unset)'}` +

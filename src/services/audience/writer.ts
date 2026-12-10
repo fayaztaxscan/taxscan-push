@@ -7,6 +7,7 @@ import { breakerState, checkRemovalBreaker } from './breaker';
 import { isPullRunning } from './pull';
 import { raiseAudienceAlert, sendAudienceAlerts, type AudienceAlertDeps } from './alerts';
 import { ContactError, RESUBSCRIBE_CONSENT_SOURCE, createContactClient, type McContact, type McContactClient } from './mcContacts';
+import { isShuttingDown } from '../../lib/lifecycle';
 
 /**
  * The ONE writer of Mailercloud contacts (docs/CMS_AUDIENCE_SYNC_DESIGN.md §3.2, §6, §11 task 6).
@@ -312,6 +313,8 @@ async function flushOnce(deps: WriterDeps, cfg: AudienceEnv, dry: boolean): Prom
 
   let fatalReason: string | null = null;
   for (const m of due) {
+    // Graceful shutdown: no new write after the signal; the members left stay due (nextAttemptAt untouched) for the next tick.
+    if (isShuttingDown()) break;
     // Re-read inside the tick: the time between the select and the write is minutes at most.
     const fresh = await prisma.audienceMember.findUnique({ where: { emailHash: m.emailHash } });
     if (!fresh || !fresh.email || !fresh.nextAttemptAt || fresh.nextAttemptAt > now) continue;

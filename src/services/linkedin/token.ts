@@ -1,10 +1,10 @@
-import cron from 'node-cron';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { prisma } from '../../lib/prisma';
 import { env } from '../../lib/env';
 import { safeErrorLog } from '../../lib/httpErrors';
 import { defaultEmailSender, isEmailConfigured, type EmailSender } from '../../lib/email';
 import { istDay } from '../whatsapp/queue';
+import { scheduleCron, scheduleTimeout } from '../../lib/lifecycle';
 
 /**
  * LinkedIn access-token renewal (brief 2026-11-02-linkedin-token-refresh, docs/LINKEDIN_POSTING.md "Token renewal").
@@ -505,8 +505,8 @@ export function startLinkedInTokenRenewal(): void {
     console.error(`[linkedin-token] refusing to start: ${problem}`);
     return;
   }
-  cron.schedule('15 10 * * *', () => void guarded(), { timezone: env.rss.tz });
-  setTimeout(() => void guarded(), 2 * 60_000).unref();
+  scheduleCron('15 10 * * *', () => guarded(), { timezone: env.rss.tz });
+  scheduleTimeout(() => guarded(), 2 * 60_000).unref();
   // eslint-disable-next-line no-console
   console.log('[linkedin-token] renewal started (daily 10:15 IST)');
 }

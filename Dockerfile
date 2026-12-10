@@ -27,5 +27,7 @@ RUN npm run build
 
 ENV NODE_ENV=production
 # Railway provides PORT; /healthz is the healthcheck (set in service settings).
-# `npm start` = `prisma migrate deploy && node dist/index.js`, same as before.
-CMD ["npm", "start"]
+# Exec form, no npm: `scripts/docker-start.sh` runs `prisma migrate deploy` and then `exec`s node, so node is PID 1 and Railway's
+# SIGTERM reaches the graceful-shutdown handler (src/index.ts). Under `npm start` (npm -> sh -> node) the signal stopped at npm / sh and
+# node was killed mid-response by SIGKILL (brief 2026-12-10-graceful-shutdown). `npm start` still works locally and runs the same two steps.
+CMD ["sh", "scripts/docker-start.sh"]

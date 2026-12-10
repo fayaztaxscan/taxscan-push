@@ -1,4 +1,3 @@
-import cron from 'node-cron';
 import { createHash } from 'node:crypto';
 import { Prisma, type LinkedInPost } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
@@ -22,6 +21,7 @@ import { composeSkippedPushes, skipRows } from '../social/composeSkip';
 import { ORG_DAILY_LIMIT, clearOrgHolds, holdOrgPage, isOrgHeld, nextUtcMidnight } from './orgHold';
 import { PAGE_PAUSED, getPause } from '../social/pause';
 import { alertIfNeeded } from '../social/pageAlerts';
+import { scheduleCron } from '../../lib/lifecycle';
 
 /**
  * The LinkedIn posting worker (brief 2026-11-02-linkedin-page-posting, docs/LINKEDIN_POSTING.md).
@@ -678,7 +678,7 @@ export function startLinkedInWorker(): void {
     console.error(`[linkedin] refusing to start: ${problem}`);
     return;
   }
-  cron.schedule('* * * * *', async () => {
+  scheduleCron('* * * * *', async () => {
     if (ticking) return;
     ticking = true;
     try {
