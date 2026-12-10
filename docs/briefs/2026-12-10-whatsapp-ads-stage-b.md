@@ -106,3 +106,18 @@ Changes to the Stage A device Post tab (`WaDevicePost.vue`, `deviceAds.ts`, rout
 - Acceptance 23: Copy next 2 copies 2 posts (device UTM, joined by one blank line, like Premium); Mark both posted marks both on
   this device only; ad card copies only the ad with its `/go/` link; "Ad due now" appears after `articlesPerAd` article marks and
   clears after "Mark ad posted"; screenshots desktop + 360 px.
+
+## Follow-up 3 (owner, 10 Dec): "Copy next 2" on WhatsApp Channel
+> Owner: "WhatsApp Channel: add a 'Copy next 2' button like Premium Group's (two unposted articles, no ad)."
+
+Same branch, same REPORT. `admin/src/views/WhatsApp.vue` + `src/services/whatsapp/queue.ts` / `src/routes/whatsapp.ts`:
+- A card at the top of the WhatsApp Channel list, the same look and wording pattern as WhatsApp Premium Group's: "Copy next 2",
+  the two items with their push times, Share on phones, and "Mark both posted". One left → "Copy next 1"; none → the card says
+  "Nothing left to post for this day".
+- **Which two:** the channel list says "Post in this order" (push order, oldest first), so "next 2" = the FIRST two To do rows of
+  the selected day in that order (not the newest). Compose-skipped rows and Posted/Skipped rows are never picked.
+- Text = the two rows' existing ready posts (unchanged format and UTMs, now `utm_medium=whatsapp`), joined by one blank line,
+  built on the server (add `next2` to the queue response like `premium.ts` does).
+- "Mark both posted" uses the existing per-row mark logic for both (same shared marks, same audit/no-audit as today).
+- Acceptance 24: next2 picks the first two To do in push order on the selected day; skips compose-skipped; one left → 1;
+  Mark both marks exactly those two; screenshots desktop + 360 px.
