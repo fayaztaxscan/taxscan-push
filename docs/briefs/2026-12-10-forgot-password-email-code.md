@@ -84,3 +84,17 @@ password by entering a 6-digit code emailed to them. Both ship OFF behind their 
   `AcceptInvite.vue` (password form + policy), `Activity.vue` (audit filter).
 - Memory trap: ElasticEmail fails silently when its plan lapses — if a send returns an error, log it (redacted) and still answer
   the generic 200; the boot/health line is how planning notices.
+
+## Follow-up 1 (owner, 10 Dec): "Show password" on every password field
+> Owner: "Also need an option to see the password in the login page."
+
+Same branch, same REPORT. UI only → ui-developer. **No flag** (ships on with the release, independent of the two auth flags).
+- A show/hide toggle (eye button inside the field, right edge) on every password input: Login, the new Reset-password page,
+  AcceptInvite (both fields), Change password (current + new + confirm), and any first-login password screen.
+- Button: `type="button"`, `aria-label` "Show password" / "Hide password", `aria-pressed`, 44×44 px touch target on phones,
+  keyboard reachable; toggling keeps focus and caret position; the field flips `type` password ↔ text only.
+- Shown text reverts to hidden after a successful submit and when the page is left; never stored; `autocomplete` attributes
+  unchanged (`current-password` / `new-password`) so password managers keep working.
+- One shared component (e.g. `PasswordInput.vue`) used everywhere — no copies.
+- Acceptance 9: toggle works with mouse, keyboard and touch on Login + Reset + AcceptInvite + Change password; screenshots of
+  the Login field hidden/shown at desktop and 360 px.
