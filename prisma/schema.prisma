@@ -104,6 +104,11 @@ enum AuditAction {
   SSO_LINKED
   SSO_UNLINKED
   SSO_STATUS_DEACTIVATED
+  // "Forgot password?" reset link + "Email me a code" sign-in (brief 2026-12-10-forgot-password-email-code). A user id and a reason code only — never a token, a code, a link or an address
+  PASSWORD_RESET_REQUESTED
+  PASSWORD_RESET_COMPLETED
+  LOGIN_CODE_SENT
+  LOGIN_CODE_FAILED
   WHATSAPP_DEVICE_CREATED
   WHATSAPP_DEVICE_UPDATED
   WHATSAPP_DEVICE_MEMBERS_SET
@@ -256,6 +261,8 @@ model User {
   cmsCheckedAt DateTime?
 
   sessions                  UserSession[]
+  passwordResetTokens       PasswordResetToken[]
+  loginCodes                LoginCode[]
   auditLogs                 AuditLog[]
   campaigns                 Campaign[]
   invitesSent               UserInvite[]            @relation("InvitesSent")
@@ -337,6 +344,38 @@ model UserSession {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+// "Forgot password?" (brief 2026-12-10-forgot-password-email-code). The link carries a 256-bit random token; only its SHA-256 is stored, so
+// a database read cannot forge a link. Valid 30 minutes, single use (`usedAt`), one live token per user (a new request deletes the unused
+// ones). Rows older than 7 days are swept. Not in the R2 backup.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+// "Email me a code" (same brief). A 6-digit code, stored only as an HMAC (session secret + user id), valid 10 minutes, single use, dead after
+// 5 wrong tries (`failedAttempts`). One live code per user (a new request deletes the unused ones). Swept after 7 days. Not in the backup.
+model LoginCode {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash       String
+  expiresAt      DateTime
+  usedAt         DateTime?
+  failedAttempts Int       @default(0)
+  createdAt      DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
 }
 
 // One in-flight "Sign in with Taxscan CMS" attempt (brief 2026-12-03-cms-sso §2). The browser holds only a random id in an HttpOnly,

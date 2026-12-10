@@ -7,6 +7,7 @@ import { corsMiddleware } from './lib/cors';
 import { healthRouter } from './routes/health';
 import { createApiRouter } from './routes/api';
 import { createAuthRouter } from './routes/auth';
+import { createEmailAuthRouter, type EmailAuthRouterOptions } from './routes/emailAuth';
 import { createSsoRouter } from './routes/sso';
 import { createUsersRouter } from './routes/users';
 import { createAuditRouter } from './routes/audit';
@@ -36,6 +37,8 @@ export type CreateAppOptions = {
   // Injectable transactional-email sender for the invite flow. Tests pass an
   // in-memory stub; production uses the ElasticEmail default.
   emailSender?: EmailSender;
+  // "Forgot password?" + "Email me a code" (brief 2026-12-10-forgot-password-email-code) — tests inject the clock, the limits and the send.
+  emailAuth?: EmailAuthRouterOptions;
   rateLimit?: { publicPerMin?: number; loginPerMin?: number };
   // Overrides the directory the admin SPA is served from. Production reads the
   // real `admin/dist/`; tests pass a fixture path.
@@ -122,6 +125,7 @@ export function createApp(opts: CreateAppOptions = {}): Express {
   app.use(healthRouter);
   // "Sign in with Taxscan CMS": every path 404s while SSO_MODE=off. Mounted before the auth router so /api/auth/sso/* never reaches it.
   app.use('/api/auth/sso', createSsoRouter({ perMin: opts.rateLimit?.loginPerMin ?? 30 }));
+  app.use('/api/auth', createEmailAuthRouter({ emailSender: opts.emailSender, ...opts.emailAuth }));
   app.use(
     '/api/auth',
     createAuthRouter({

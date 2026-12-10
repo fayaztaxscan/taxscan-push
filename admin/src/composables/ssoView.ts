@@ -11,27 +11,48 @@
 
 export type SsoMode = 'off' | 'both' | 'sso_only';
 
-export type SsoMethods = { mode: SsoMode; messages: Record<string, string> };
+/**
+ * `forgotPassword` / `emailCode` (brief 2026-12-10-forgot-password-email-code) are the two e-mail doors. A switch is on only when the
+ * server said exactly `true`; the key is ABSENT otherwise, so "off" has one shape and today's `{ mode, messages }` objects are unchanged.
+ */
+export type SsoMethods = { mode: SsoMode; messages: Record<string, string>; forgotPassword?: boolean; emailCode?: boolean };
 
-/** The state of "off": no button, no column, no menu item. */
+/** The state of "off": no button, no column, no menu item, no "Forgot password?" or "Email me a code" link. */
 export const SSO_OFF: SsoMethods = { mode: 'off', messages: {} };
+
+/** Is the "Forgot password?" door open? Only an exact `true` counts. */
+export function forgotPasswordOn(m: SsoMethods): boolean {
+  return m.forgotPassword === true;
+}
+/** Is the "Email me a code" door open? Only an exact `true` counts. */
+export function emailCodeOn(m: SsoMethods): boolean {
+  return m.emailCode === true;
+}
 
 function isRecord(x: unknown): x is Record<string, unknown> {
   return typeof x === 'object' && x !== null && !Array.isArray(x);
 }
 
-/** The shape of `GET /api/auth/methods` → SsoMethods. Anything that is not exactly `both` / `sso_only` is off. */
+/**
+ * The shape of `GET /api/auth/methods` → SsoMethods. The CMS mode is `both` / `sso_only` or off. The two e-mail doors are read
+ * independently of it (they work with the CMS off, which is the usual case) and are on only for an exact `true`; under `sso_only`
+ * the server answers false for both, and the SPA closes them too, so a stale or odd answer can never reopen a closed password door.
+ */
 export function parseMethods(raw: unknown): SsoMethods {
   if (!isRecord(raw)) return SSO_OFF;
-  const mode = raw.sso;
-  if (mode !== 'both' && mode !== 'sso_only') return SSO_OFF;
+  const mode: SsoMode = raw.sso === 'both' || raw.sso === 'sso_only' ? raw.sso : 'off';
   const messages: Record<string, string> = {};
-  if (isRecord(raw.messages)) {
+  if (mode !== 'off' && isRecord(raw.messages)) {
     for (const [code, text] of Object.entries(raw.messages)) {
       if (typeof text === 'string' && text.length > 0) messages[code] = text;
     }
   }
-  return { mode, messages };
+  const out: SsoMethods = { mode, messages };
+  if (mode !== 'sso_only') {
+    if (raw.forgotPassword === true) out.forgotPassword = true;
+    if (raw.emailCode === true) out.emailCode = true;
+  }
+  return out;
 }
 
 /** How long a screen waits for the methods before it falls back to today's screen (milliseconds). */

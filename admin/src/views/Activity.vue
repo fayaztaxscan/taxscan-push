@@ -6,6 +6,7 @@ import type { ApiError } from '../composables/useApi';
 import CampaignDetail from '../components/CampaignDetail.vue';
 import { socialPageName, type SocialChannel } from '../composables/socialPages';
 import { longStamp } from '../composables/deviceView';
+import { emailSignInSummary } from '../composables/auditSummary';
 
 type AuditUser = { id: string; email: string; role: 'ADMIN' | 'PUBLISHER' };
 
@@ -90,6 +91,11 @@ const ACTIONS = [
   'WHATSAPP_PLAN_SET',
   'WHATSAPP_REPOST_REQUESTED',
   'WHATSAPP_REPOST_CANCELLED',
+  // Forgot password + Email me a code (brief 2026-12-10-forgot-password-email-code)
+  'PASSWORD_RESET_REQUESTED',
+  'PASSWORD_RESET_COMPLETED',
+  'LOGIN_CODE_SENT',
+  'LOGIN_CODE_FAILED',
 ] as const;
 
 const api = useApi();
@@ -153,6 +159,9 @@ function plural(n: number, one: string, many: string): string {
 
 function summarize(item: AuditItem): string {
   const m = (item.metadata ?? {}) as Record<string, unknown>;
+  // The e-mail sign-in rows (reset link, emailed code, and a LOGIN_SUCCESS that says how it got in) name no address: the Who column does.
+  const emailSignIn = emailSignInSummary(item.action, item.metadata);
+  if (emailSignIn) return emailSignIn;
   switch (item.action) {
     case 'LOGIN_SUCCESS':
       return item.user ? `${item.user.email} signed in` : `${m.email ?? 'unknown'} signed in`;

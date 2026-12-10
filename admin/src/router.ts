@@ -14,6 +14,9 @@ import Today from './views/Today.vue';
 import ChangePassword from './views/ChangePassword.vue';
 import Account from './views/Account.vue';
 import AcceptInvite from './views/AcceptInvite.vue';
+import ForgotPassword from './views/ForgotPassword.vue';
+import ResetPassword from './views/ResetPassword.vue';
+import EmailCode from './views/EmailCode.vue';
 import Users from './views/Users.vue';
 import Activity from './views/Activity.vue';
 import WhatsApp from './views/WhatsApp.vue';
@@ -36,6 +39,11 @@ export const router = createRouter({
       component: AcceptInvite,
       meta: { public: true },
     },
+    // "Forgot password?" and "Email me a code" (brief 2026-12-10-forgot-password-email-code): public like /login. Each page asks
+    // /api/auth/methods and says plainly that it is not available here when its door is off. A signed-in visitor is left alone.
+    { path: '/forgot-password', name: 'forgot-password', component: ForgotPassword, meta: { public: true } },
+    { path: '/reset-password', name: 'reset-password', component: ResetPassword, meta: { public: true } },
+    { path: '/email-code', name: 'email-code', component: EmailCode, meta: { public: true } },
     {
       path: '/change-password',
       name: 'change-password',

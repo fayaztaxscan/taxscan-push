@@ -998,6 +998,12 @@ export const env = {
     maxBatches: nonNegIntEnv('DIGEST_RETENTION_MAX_BATCHES', 50),
   },
   sso: parseSsoConfig(process.env),
+  // Staff sign-in by e-mail (brief 2026-12-10-forgot-password-email-code). Two doors, each its own switch, both off by default:
+  // forgotPasswordEnabled = "Forgot password?" reset link; emailCodeEnabled = "Email me a code" sign-in. Off = the endpoints answer 404.
+  auth: {
+    forgotPasswordEnabled: process.env.AUTH_FORGOT_PASSWORD_ENABLED === 'true',
+    emailCodeEnabled: process.env.AUTH_EMAIL_CODE_ENABLED === 'true',
+  },
   audit: {
     // Default ON so a deploy without the env var still gets retention
     // sweeping. Set AUDIT_LOG_SWEEPER_ENABLED=false to disable.

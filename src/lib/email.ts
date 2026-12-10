@@ -146,6 +146,67 @@ export function buildInviteEmail(opts: {
   return { subject, html, text };
 }
 
+const MAIL_BODY_STYLE = 'font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; color: #1a1a1a; line-height: 1.5;';
+const IGNORE_LINE = "If you didn't ask for this, ignore this email — your password stays the same.";
+
+/** The "Forgot password?" email (brief 2026-12-10-forgot-password-email-code): one link, 30 minutes. Plain, HTML + text. */
+export function buildPasswordResetEmail(opts: { resetUrl: string; minutes: number }): { subject: string; html: string; text: string } {
+  const subject = 'Reset your Taxscan Reach password';
+  const url = escapeHtml(opts.resetUrl);
+  const html = `<!doctype html>
+<html>
+  <body style="${MAIL_BODY_STYLE}">
+    <p>Hello,</p>
+    <p>Use the button below to choose a new password for <strong>Taxscan Reach</strong>. The link is valid for ${opts.minutes} minutes and works once.</p>
+    <p>
+      <a href="${url}"
+         style="display: inline-block; background: #1463ff; color: #fff; padding: 10px 18px; border-radius: 6px; text-decoration: none; font-weight: 600;">
+        Reset password
+      </a>
+    </p>
+    <p style="font-size: 13px; color: #555;">
+      Or paste this link into your browser:<br>
+      <a href="${url}">${url}</a>
+    </p>
+    <p style="font-size: 13px; color: #555;">${escapeHtml(IGNORE_LINE)}</p>
+  </body>
+</html>`;
+  const text = [
+    'Hello,',
+    '',
+    `Open this link to choose a new password for Taxscan Reach. It is valid for ${opts.minutes} minutes and works once:`,
+    opts.resetUrl,
+    '',
+    IGNORE_LINE,
+  ].join('\n');
+  return { subject, html, text };
+}
+
+/** The "Email me a code" email: the code goes in the subject too, so a phone shows it without opening the mail. */
+export function buildLoginCodeEmail(opts: { code: string; minutes: number }): { subject: string; html: string; text: string } {
+  const subject = `Your Taxscan Reach sign-in code: ${opts.code}`;
+  const html = `<!doctype html>
+<html>
+  <body style="${MAIL_BODY_STYLE}">
+    <p>Hello,</p>
+    <p>Your <strong>Taxscan Reach</strong> sign-in code is:</p>
+    <p style="font-size: 28px; font-weight: 700; letter-spacing: 6px; margin: 12px 0;">${escapeHtml(opts.code)}</p>
+    <p>It is valid for ${opts.minutes} minutes and works once.</p>
+    <p style="font-size: 13px; color: #555;">${escapeHtml(IGNORE_LINE)}</p>
+  </body>
+</html>`;
+  const text = [
+    'Hello,',
+    '',
+    `Your Taxscan Reach sign-in code is: ${opts.code}`,
+    '',
+    `It is valid for ${opts.minutes} minutes and works once.`,
+    '',
+    IGNORE_LINE,
+  ].join('\n');
+  return { subject, html, text };
+}
+
 function escapeHtml(s: string): string {
   return s
     .replace(/&/g, '&amp;')

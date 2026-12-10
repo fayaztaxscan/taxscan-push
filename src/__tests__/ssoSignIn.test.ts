@@ -158,14 +158,15 @@ beforeEach(async () => {
 // ─── 1. SSO_MODE=off ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('1: mode off is today, exactly', () => {
-  it('every SSO route is a 404, the methods answer is just {sso:"off"}, /me says off, the password door and everything else is unchanged', async () => {
+  it('every SSO route is a 404, the methods answer is just {sso:"off"} (and the two e-mail switches, off), /me says off, the password door and everything else is unchanged', async () => {
     setSso('off');
     const user = await makeUser({ sub: '4821' });
     expect((await request(app).get('/api/auth/sso/start?purpose=login')).status).toBe(404);
     expect((await request(app).get('/api/auth/sso/callback?code=x&state=y&iss=z')).status).toBe(404);
     const methods = await request(app).get('/api/auth/methods');
     expect(methods.status).toBe(200);
-    expect(methods.body).toEqual({ sso: 'off' });
+    // plus the two e-mail sign-in switches (brief 2026-12-10-forgot-password-email-code), both off by default
+    expect(methods.body).toEqual({ sso: 'off', forgotPassword: false, emailCode: false });
 
     const agent = request.agent(app);
     const login = await agent.post('/api/auth/login').send({ email: user.email, password: PASSWORD });
