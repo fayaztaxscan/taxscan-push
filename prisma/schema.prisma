@@ -201,10 +201,13 @@ model Campaign {
   /// row (reason `compose_skip`) and makes no call.
   socialSkip        String[]  @default([])
 
-  createdBy   User?        @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
-  events      Event[]
-  feedItems   FeedItem[]
-  digestItems DigestItem[]
+  createdBy      User?                   @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+  events         Event[]
+  adLinks        WhatsAppAdLink[]
+  adClicks       WhatsAppAdClick[]
+  repostRequests WhatsAppRepostRequest[]
+  feedItems      FeedItem[]
+  digestItems    DigestItem[]
 
   @@index([portal])
   @@index([status])
@@ -263,6 +266,7 @@ model User {
   whatsappAdPosts           WhatsAppAdPost[]
   whatsappRepostRequests    WhatsAppRepostRequest[]
   whatsappRepostMarks       WhatsAppRepostTarget[]
+  whatsappPremiumMarks      WhatsAppPremiumTarget[]
 
   @@unique([cmsIss, cmsSub])
 }
@@ -1205,10 +1209,28 @@ model WhatsAppRepostRequest {
   requestedBy       User?     @relation(fields: [requestedByUserId], references: [id], onDelete: SetNull)
   cancelledAt       DateTime?
   createdAt         DateTime  @default(now())
+  /// Set = "post this PROMO again" (brief 2026-12-10-whatsapp-ads-stage-b, Follow-up 5): a Compose course / product / page push repeated on the WhatsApp lists
+  /// only (no push, no social pages). It is offered FIRST on each chosen list's ad card, with that list's tracked /go/ link. Null = an article repost.
+  campaignId        String?
+  campaign          Campaign? @relation(fields: [campaignId], references: [id], onDelete: Cascade)
 
-  targets WhatsAppRepostTarget[]
+  targets       WhatsAppRepostTarget[]
+  /// The Premium Group's part of a promo "again" request (there is no device row for it). At most one per request.
+  premiumTarget WhatsAppPremiumTarget?
 
   @@index([postFrom])
+  @@index([campaignId])
+}
+
+/// The WhatsApp Premium Group's part of a promo "again" request. status null = not yet done.
+model WhatsAppPremiumTarget {
+  id            String                @id @default(cuid())
+  requestId     String                @unique
+  request       WhatsAppRepostRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  status        WhatsAppPostStatus?
+  actedByUserId String?
+  actedBy       User?                 @relation(fields: [actedByUserId], references: [id], onDelete: SetNull)
+  actedAt       DateTime?
 }
 
 /// One device's part of a repost request. status null = not yet done.
@@ -1336,4 +1358,33 @@ model LinkedInToken {
   lastError           String?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
+}
+
+/// The tracked short link of one Compose PROMO push (a course, product or page push — what the team calls an ad) on one WhatsApp list (brief
+/// 2026-12-10-whatsapp-ads-stage-b, Follow-up 4): `https://push.taxscan.in/go/<code>`. Created lazily the first time that list's page is built; the code
+/// never changes (it sits in WhatsApp groups for good). `listKey` = `device:<WhatsAppDevice.id>` or `premium` (the Premium Group list; one list, so no
+/// device row to point at, and no foreign key on it: devices are only ever switched off, never deleted). Not in the backup.
+model WhatsAppAdLink {
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  listKey    String
+  /// 10 random characters from [A-Za-z0-9]; unique.
+  code       String   @unique
+  createdAt  DateTime @default(now())
+
+  @@id([campaignId, listKey])
+}
+
+/// A DAILY COUNTER of clicks on a promo's tracked link: one row per push, list and IST day. Nothing about the reader is stored (no IP, no user agent, no
+/// referrer, no time of day). Written by `GET /go/:code` with an atomic upsert-increment. Not in the backup.
+model WhatsAppAdClick {
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  listKey    String
+  /// The IST calendar day (a date, no time).
+  day        DateTime @db.Date
+  clicks     Int      @default(0)
+
+  @@id([campaignId, listKey, day])
+  @@index([campaignId, day])
 }

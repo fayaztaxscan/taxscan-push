@@ -3,7 +3,13 @@ import { prisma } from '../../lib/prisma';
 import { articleKey } from '../reports';
 import { isPublicArticleCampaign } from '../social/publicCampaign';
 import { articleContentOf, cleanHeadline } from './postText';
-import { istTime } from './queue';
+import { WHATSAPP_PREMIUM_SKIP_KEY } from '../social/pages';
+import { PUSH_KEY_PREFIX } from '../social/allPushes';
+import { PREMIUM_ARTICLES_PER_AD, buildPromoCard, promoImageUrls, promoText, type PromoRowLite } from './promos';
+import { isPromoKind, listPushRows, skippedOn } from './pushRows';
+import { istDay, istDayBounds, istTime, type QueueOpts } from './queue';
+import { lastAgainPostedOf, openAgainOf } from './promoAgain';
+import type { PromoCard } from './deviceTypes';
 import { withWhatsAppPremiumUtm } from './utm';
 
 /**
@@ -15,6 +21,11 @@ import { withWhatsAppPremiumUtm } from './utm';
  * Unlike the channel queue (`queue.ts`), the source is not "what was pushed" but "what was published": any Campaign status counts
  * (DRAFT, REVIEW, SCHEDULED, SENT, EXPIRED), because the editorial pacer pushes only a fraction of what taxscan publishes. Reads
  * Campaign + WhatsAppGroupPost only (never Event).
+ *
+ * ADS (brief 2026-12-10-whatsapp-ads-stage-b, Follow-up 4): a PROMO is a pushed course / product / page (what the team calls an ad). The list ADDS the
+ * promos pushed in the window, unless the sender unticked "WhatsApp Premium Group" on Compose (`socialSkip` names `whatsapp_premium`): a row marked "Ad" with
+ * the push's title + this list's tracked /go/ link, NEVER in "Copy next 2" (articles only) and offered on the ad card. Their marks are the same
+ * `WhatsAppGroupPost` marks (the key is the push key `push:<id>:<ms>`, never an article's).
  */
 
 /** How far back a capture still lists. */
@@ -35,8 +46,11 @@ export type PremiumRow = {
   status: PremiumStatus;
   actedBy: { id: string; email: string } | null;
   actedAt: string | null;
-  /** The ready post, built here and never in the client: `*headline*`, a blank line, the tagged link. */
+  /** The ready post, built here and never in the client: `*headline*`, a blank line, the tagged link (a promo's: the tracked /go/ link). */
   text: string;
+  /** true = a PROMO (a pushed course / product / page): marked "Ad", never in Copy next 2, offered on the ad card. */
+  ad: boolean;
+  kind?: 'course' | 'product' | 'page';
 };
 
 export type PremiumResult = {
@@ -44,6 +58,8 @@ export type PremiumResult = {
   /** The two NEWEST To do articles (one when only one is left, null when none), their posts joined by one blank line. */
   next2: { keys: string[]; text: string } | null;
   counts: { todo: number; posted: number; skipped: number; all: number };
+  /** The ad card: the newest promo not yet marked, "Ad due now" after 2 articles. */
+  adCard: PromoCard;
 };
 
 /**
@@ -67,7 +83,7 @@ export function buildPremiumPostText(c: { title: string; url: string }): string 
   return `*${headline}*\n\n${link}`;
 }
 
-type Article = { key: string; campaignId: string; capturedAt: Date; headline: string; category: string | null; text: string };
+type Article = { key: string; campaignId: string; capturedAt: Date; headline: string; category: string | null; text: string; ad?: boolean; kind?: 'course' | 'product' | 'page' };
 
 /** The current list, newest first (no marks yet). One findMany over the window, grouped by `articleKey()`. */
 async function listArticles(portal: string, now: Date): Promise<Article[]> {
@@ -91,8 +107,41 @@ async function listArticles(portal: string, now: Date): Promise<Article[]> {
   return [...byKey.values()].sort((a, b) => b.capturedAt.getTime() - a.capturedAt.getTime() || (a.campaignId < b.campaignId ? 1 : -1));
 }
 
-export async function getPremiumList(portal: string, now: Date): Promise<PremiumResult> {
-  const articles = await listArticles(portal, now);
+/** The promos pushed in the window that were not unticked for Premium on Compose, newest first, each with its tracked-link post. */
+async function listPromoArticles(portal: string, now: Date, opts: QueueOpts): Promise<Article[]> {
+  const out: Article[] = [];
+  for (const r of await listPushRows(portal, now, opts)) {
+    if (!isPromoKind(r.kind) || skippedOn(r, WHATSAPP_PREMIUM_SKIP_KEY)) continue;
+    const text = await promoText({ id: r.campaignId, title: r.headline, url: r.url }, { kind: 'premium' });
+    if (!text) continue;
+    out.push({ key: r.key, campaignId: r.campaignId, capturedAt: r.pushedAt, headline: r.headline, category: null, text, ad: true, kind: r.kind as 'course' | 'product' | 'page' });
+  }
+  return out;
+}
+
+/** The articles + the promos, newest first. */
+async function listAll(portal: string, now: Date, opts: QueueOpts): Promise<Article[]> {
+  const [articles, promos] = await Promise.all([listArticles(portal, now), listPromoArticles(portal, now, opts)]);
+  return [...articles, ...promos].sort((a, b) => b.capturedAt.getTime() - a.capturedAt.getTime() || (a.campaignId < b.campaignId ? 1 : -1));
+}
+
+/** Articles marked posted since the last ad mark today (IST); with no ad mark today, all of today's. Promo marks are the push-keyed ones. */
+async function articlesSinceAd(now: Date): Promise<number> {
+  const { start, end } = istDayBounds(istDay(now));
+  const [marks, againMarks] = await Promise.all([
+    prisma.whatsAppGroupPost.findMany({ where: { status: 'POSTED', actedAt: { gte: start, lt: end } }, select: { articleKey: true, actedAt: true } }),
+    // a "Schedule again" of a promo, marked by the Premium Group, is an ad mark too (Follow-up 5)
+    prisma.whatsAppPremiumTarget.findMany({ where: { status: 'POSTED', actedAt: { gte: start, lt: end } }, select: { actedAt: true } }),
+  ]);
+  const lastAd = Math.max(
+    marks.filter((m) => m.articleKey.startsWith(PUSH_KEY_PREFIX)).reduce((t, m) => Math.max(t, m.actedAt.getTime()), 0),
+    againMarks.reduce((t, m) => Math.max(t, m.actedAt ? m.actedAt.getTime() : 0), 0),
+  );
+  return marks.filter((m) => !m.articleKey.startsWith(PUSH_KEY_PREFIX) && m.actedAt.getTime() > lastAd).length;
+}
+
+export async function getPremiumList(portal: string, now: Date, opts: QueueOpts = {}): Promise<PremiumResult> {
+  const articles = await listAll(portal, now, opts);
   const marks = articles.length
     ? await prisma.whatsAppGroupPost.findMany({
         where: { articleKey: { in: articles.map((a) => a.key) } },
@@ -113,14 +162,28 @@ export async function getPremiumList(portal: string, now: Date): Promise<Premium
       actedBy: m?.actedBy ?? null,
       actedAt: m ? m.actedAt.toISOString() : null,
       text: a.text,
+      ad: !!a.ad,
+      ...(a.kind ? { kind: a.kind } : {}),
     };
   });
-  const pair = rows.filter((r) => r.status === 'TODO').slice(0, 2);
+  const pair = rows.filter((r) => r.status === 'TODO' && !r.ad).slice(0, 2); // articles only: an ad is posted on its own, from the ad card
   const n = (s: PremiumStatus) => rows.filter((r) => r.status === s).length;
+  const again = await openAgainOf({ kind: 'premium' }, now);
+  const promos: PromoRowLite[] = rows
+    .filter((r) => r.ad)
+    .map((r) => ({ key: r.articleKey, campaignId: r.campaignId, headline: r.headline, kind: r.kind!, pushedAt: r.capturedAt, pushedTime: r.capturedTime, status: r.status, text: r.text, actedAt: r.actedAt }));
   return {
     rows,
     next2: pair.length ? { keys: pair.map((r) => r.articleKey), text: pair.map((r) => r.text).join('\n\n') } : null,
     counts: { todo: n('TODO'), posted: n('POSTED'), skipped: n('SKIPPED'), all: rows.length },
+    adCard: buildPromoCard({
+      promos,
+      images: await promoImageUrls([...promos.map((p) => p.campaignId), ...(again ? [again.campaignId] : [])]),
+      articlesPerAd: PREMIUM_ARTICLES_PER_AD,
+      articlesSinceAd: await articlesSinceAd(now),
+      again,
+      lastAgain: await lastAgainPostedOf({ kind: 'premium' }, now),
+    }),
   };
 }
 
@@ -130,8 +193,8 @@ export type PremiumMarkResult = { ok: true; status: PremiumStatus } | { ok: fals
  * Marks ONE article Posted / Skipped, or undoes it (TODO deletes the mark). `not_found` when the key is not in the current 48-hour
  * list. Two people pressing at once: the last write wins, no error (a single-statement upsert on the unique `articleKey`).
  */
-export async function markPremium(portal: string, key: string, status: PremiumStatus, userId: string | null, now: Date): Promise<PremiumMarkResult> {
-  const hit = (await listArticles(portal, now)).find((a) => a.key === key);
+export async function markPremium(portal: string, key: string, status: PremiumStatus, userId: string | null, now: Date, opts: QueueOpts = {}): Promise<PremiumMarkResult> {
+  const hit = (await listAll(portal, now, opts)).find((a) => a.key === key);
   if (!hit) return { ok: false, reason: 'not_found' };
   if (status === 'TODO') {
     await prisma.whatsAppGroupPost.deleteMany({ where: { articleKey: key } });

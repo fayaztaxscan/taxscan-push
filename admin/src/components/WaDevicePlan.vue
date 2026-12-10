@@ -9,6 +9,7 @@ import {
   istDayOffset,
   longStamp,
   plural,
+  promoKindLabel,
   targetWord,
   type PlanOverview,
   type RepostRequestView,
@@ -16,9 +17,10 @@ import {
 
 /**
  * The Plan tab (seniors): one card per active device for today or tomorrow. Each says how many articles and ads the device has posted,
- * whether ads are live on it right now, and carries the two things a senior steers with: the rhythm (an ad after every 1 or 2
+ * how many ads are waiting on it (course, product and page pushes scheduled in Compose), and carries the two things a senior steers with: the rhythm (an ad after every 1 to 4
  * articles) and the day's plan note, which the device manager reads at the top of their list. Below the cards: the repost requests
- * seniors have made, with who has posted each and a Cancel for the ones still open.
+ * seniors have made (an older article, or a course / product / page from Campaigns → Schedule again), with who has posted each list
+ * (a device, or the WhatsApp Premium Group) and a Cancel for the ones still open.
  */
 const props = defineProps<{ reloadKey: number; isAdmin: boolean }>();
 const emit = defineEmits<{ ask: [] }>();
@@ -63,6 +65,8 @@ function setDay(w: 'today' | 'tomorrow'): void {
   void loadPlan();
 }
 
+/** "after every article" / "after every 3 articles": the one sentence for a device's rhythm (1 to 4). */
+const rhythmWords = (n: number): string => (n === 1 ? 'after every article' : `after every ${n} articles`);
 const dirty = (id: string, saved: string | null): boolean => (drafts[id]?.note ?? '') !== (saved ?? '');
 
 async function saveNote(id: string): Promise<void> {
@@ -89,7 +93,7 @@ async function saveNote(id: string): Promise<void> {
   }
 }
 
-async function setRhythm(id: string, n: 1 | 2): Promise<void> {
+async function setRhythm(id: string, n: 1 | 2 | 3 | 4): Promise<void> {
   const row = plan.value?.devices.find((x) => x.device.id === id);
   if (!row || row.device.articlesPerAd === n || rhythmBusy.value) return;
   rhythmBusy.value = id;
@@ -97,7 +101,7 @@ async function setRhythm(id: string, n: 1 | 2): Promise<void> {
   try {
     await api.patch(`${base}/${encodeURIComponent(id)}`, { articlesPerAd: n });
     row.device.articlesPerAd = n;
-    cardNotice[id] = n === 1 ? 'An ad now goes after every article.' : 'An ad now goes after every 2 articles.';
+    cardNotice[id] = `An ad now goes ${rhythmWords(n)}.`;
   } catch (e) {
     cardError[id] = deviceErrorMessage(e, 'The rhythm was not saved.');
   } finally {
@@ -128,7 +132,7 @@ async function confirmCancel(): Promise<void> {
   reqError.value = null;
   try {
     const res = await api.post<{ ok: boolean; removed: number }>(`${base}/reposts/${encodeURIComponent(r.id)}/cancel`, {});
-    notice.value = `Cancelled. ${plural(res.removed, 'device', 'devices')} will no longer see it.`;
+    notice.value = `Cancelled. ${r.promo ? plural(res.removed, 'list', 'lists') : plural(res.removed, 'device', 'devices')} will no longer see it.`;
   } catch (e) {
     reqError.value = deviceErrorMessage(e, 'The request was not cancelled.');
   } finally {
@@ -179,7 +183,7 @@ onMounted(refreshAll);
       <article v-for="d in plan.devices" :key="d.device.id" class="card wad-dev">
         <header class="wad-dev-head">
           <h3>{{ d.device.name }}</h3>
-          <span v-if="which === 'today'" class="wad-live" :class="{ none: d.liveAds === 0 }">{{ plural(d.liveAds, 'ad', 'ads') }} live now</span>
+          <span v-if="which === 'today'" class="wad-live" :class="{ none: d.adsWaiting === 0 }">{{ plural(d.adsWaiting, 'ad', 'ads') }} waiting</span>
         </header>
 
         <template v-if="which === 'today'">
@@ -196,7 +200,7 @@ onMounted(refreshAll);
           <span class="wad-lbl">Articles per ad</span>
           <div class="wad-seg">
             <button
-              v-for="n in [1, 2] as const"
+              v-for="n in [1, 2, 3, 4] as const"
               :key="n"
               type="button"
               :class="{ on: d.device.articlesPerAd === n }"
@@ -207,7 +211,7 @@ onMounted(refreshAll);
               {{ n }}
             </button>
           </div>
-          <span class="muted">{{ d.device.articlesPerAd === 1 ? 'An ad after every article.' : 'An ad after every 2 articles.' }}</span>
+          <span class="muted">An ad {{ rhythmWords(d.device.articlesPerAd) }}.</span>
         </div>
 
         <div v-if="drafts[d.device.id]" class="wad-note">
@@ -244,17 +248,20 @@ onMounted(refreshAll);
       <h3 class="wad-h3">Repost requests</h3>
       <div v-if="reqError" class="banner err" role="alert">{{ reqError }}</div>
       <p v-if="reqLoaded && requests.length === 0" class="muted" style="font-size: 14px">
-        No requests yet. Press Ask to post again to ask a device to post an older article again, at a time you choose.
+        No requests yet. Press Ask to post again to ask a device to post an older article again, at a time you choose. A course, product or page can be repeated from Campaigns with Schedule again.
       </p>
       <ul v-if="requests.length" class="wad-req-list">
         <li v-for="r in requests" :key="r.id" class="wad-req" :class="{ 'wad-req-off': r.cancelled }">
-          <p class="wad-req-head">{{ r.headline }}</p>
+          <p class="wad-req-head">
+            {{ r.headline }}
+            <span v-if="r.promo" class="wad-req-chip" title="A course, product or page push, repeated on the WhatsApp lists">Ad<template v-if="r.promo.kind"> · {{ promoKindLabel(r.promo.kind) }}</template></span>
+          </p>
           <p class="muted">
             From {{ longStamp(r.postFrom) }} IST · asked by {{ r.requestedBy?.email ?? 'someone' }}<span v-if="r.note"> · “{{ r.note }}”</span>
           </p>
           <p v-if="r.cancelled" class="muted"><strong>Cancelled</strong></p>
           <ul v-else class="wad-targets">
-            <li v-for="t in r.targets" :key="t.deviceId" :class="'t-' + t.status">
+            <li v-for="t in r.targets" :key="t.deviceId ?? 'premium'" :class="'t-' + t.status">
               <strong>{{ t.deviceName }}</strong> {{ targetWord(t.status) }}<span v-if="t.status !== 'TODO' && t.actedBy"> · {{ t.actedBy.email }}</span>
             </li>
           </ul>
@@ -267,7 +274,7 @@ onMounted(refreshAll);
       v-if="cancelling"
       :title="cancelling.headline"
       heading="Cancel this request?"
-      detail="Devices that have not posted it yet will stop seeing it. Anything already posted stays in the history."
+      detail="Lists that have not posted it yet will stop seeing it. Anything already posted stays in the history."
       confirm-label="Cancel request"
       cancel-label="Keep it"
       busy-label="Cancelling…"
@@ -437,6 +444,19 @@ onMounted(refreshAll);
   font-weight: 600;
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+.wad-req-chip {
+  display: inline-block;
+  vertical-align: 1px;
+  margin-left: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
 }
 .wad-targets {
   list-style: none;

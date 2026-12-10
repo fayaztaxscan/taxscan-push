@@ -2,6 +2,7 @@ import { env } from '../../lib/env';
 import { portalPages } from '../linkedin/pages';
 import { portalPages as facebookPortalPages, pageConfig as facebookPageConfig } from '../facebook/pages';
 import { PORTAL_TO_PAGE as TELEGRAM_PORTAL_TO_PAGE, telegramConfig } from '../telegram/pages';
+import { prisma } from '../../lib/prisma';
 import { getPause, type SocialChannel } from './pause';
 
 /**
@@ -15,7 +16,11 @@ import { getPause, type SocialChannel } from './pause';
  *   facebook:<page>   every page of Facebook's `portalPages()` (Taxscan, Shopscan, Academy; the last two only while their variables are valid)
  *                     with a valid id and token, only while FACEBOOK_POSTING_ENABLED is on;
  *   telegram:<page>   the Telegram channel, only while it is switched on AND all four variables are valid (brief 2026-11-09-telegram-channel);
- *   whatsapp          the WhatsApp channel queue, only while WHATSAPP_QUEUE_ENABLED is on.
+ *   whatsapp          the WhatsApp channel queue, only while WHATSAPP_QUEUE_ENABLED is on;
+ *   whatsapp_premium  the WhatsApp Premium Group list, only while WHATSAPP_PREMIUM_ENABLED is on;
+ *   whatsapp_device:<slug>  one tick per ACTIVE WhatsApp device, only while WHATSAPP_DEVICES_ENABLED is on (brief 2026-12-10-whatsapp-ads-stage-b,
+ *                     Follow-up 4: ads are scheduled Compose pushes, and these ticks decide which phones' lists carry them). Read from the database,
+ *                     so they come from `whatsappListPages()` (async), not from `activeSocialPages()`.
  *
  * `Campaign.socialSkip` stores the keys the sender unticked. Each worker (LinkedIn, Facebook) and the WhatsApp queue read it and treat a
  * campaign that names their key as deliberately skipped: no call, a SKIPPED row, reason `compose_skip`. Nothing else ever sets it: the
@@ -25,6 +30,9 @@ import { getPause, type SocialChannel } from './pause';
 /** The reason a worker writes on the SKIPPED row of a push the sender unticked (and the screens' `skipReason`). */
 export const COMPOSE_SKIP = 'compose_skip';
 export const WHATSAPP_SKIP_KEY = 'whatsapp';
+export const WHATSAPP_PREMIUM_SKIP_KEY = 'whatsapp_premium';
+export const WHATSAPP_DEVICE_SKIP_PREFIX = 'whatsapp_device:';
+export const whatsappDeviceSkipKey = (slug: string): string => `${WHATSAPP_DEVICE_SKIP_PREFIX}${slug}`;
 export const linkedinSkipKey = (page: string): string => `linkedin:${page}`;
 export const facebookSkipKey = (page: string): string => `facebook:${page}`;
 export const telegramSkipKey = (page: string): string => `telegram:${page}`;
@@ -56,6 +64,33 @@ export function unknownSocialKeys(keys: readonly string[], pages: readonly Socia
   return [...new Set(keys)].filter((k) => !known.has(k));
 }
 
+/** The WhatsApp lists Compose can untick: Premium Group, then one entry per ACTIVE device (by name). Async: the devices are database rows. */
+export async function whatsappListPages(): Promise<SocialPage[]> {
+  const out: SocialPage[] = [];
+  if (env.whatsapp.premiumEnabled) out.push({ key: WHATSAPP_PREMIUM_SKIP_KEY, label: 'WhatsApp Premium Group' });
+  if (env.whatsapp.devicesEnabled) {
+    const devices = await prisma.whatsAppDevice.findMany({ where: { active: true }, select: { name: true, slug: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] });
+    for (const d of devices) out.push({ key: whatsappDeviceSkipKey(d.slug), label: `WhatsApp · ${d.name}` }); // "WhatsApp · ABD" reads as WhatsApp next to LinkedIn and Facebook (planner, 10 Dec); device screens and reports keep the bare name
+  }
+  return out;
+}
+
+/**
+ * `unknownSocialKeys` plus the WhatsApp lists: `whatsapp_premium` while Premium is on, `whatsapp_device:<slug>` for any EXISTING device slug while Devices is
+ * on (a deactivated device is accepted, with no effect). Same order as given, each name once. Async because the devices are database rows.
+ */
+export async function unknownSocialKeysWithWhatsApp(keys: readonly string[]): Promise<string[]> {
+  const bad = new Set(unknownSocialKeys(keys));
+  const deviceKeys = [...bad].filter((k) => k.startsWith(WHATSAPP_DEVICE_SKIP_PREFIX));
+  for (const k of [...bad]) if (k === WHATSAPP_PREMIUM_SKIP_KEY && env.whatsapp.premiumEnabled) bad.delete(k);
+  if (deviceKeys.length && env.whatsapp.devicesEnabled) {
+    const slugs = deviceKeys.map((k) => k.slice(WHATSAPP_DEVICE_SKIP_PREFIX.length));
+    const have = new Set((await prisma.whatsAppDevice.findMany({ where: { slug: { in: slugs } }, select: { slug: true } })).map((d) => d.slug));
+    for (const k of deviceKeys) if (have.has(k.slice(WHATSAPP_DEVICE_SKIP_PREFIX.length))) bad.delete(k);
+  }
+  return [...bad];
+}
+
 /** True when the campaign's sender unticked `key` on Compose. A campaign that never had the choice (an RSS capture, a clone) is never skipped. */
 export const isComposeSkipped = (c: { socialSkip?: readonly string[] | null }, key: string): boolean => !!c.socialSkip && c.socialSkip.includes(key);
 
@@ -73,5 +108,6 @@ export async function activeSocialPagesWithPause(): Promise<SocialPageState[]> {
     const paused = m ? (await getPause(m[1] as SocialChannel, m[2])) !== null : false;
     out.push(paused ? { ...p, paused: true } : p);
   }
+  out.push(...(await whatsappListPages())); // after "WhatsApp channel"; posted by hand like it, so never paused
   return out;
 }

@@ -67,8 +67,11 @@ function digestToday(state: string, variants: Variant[], approval = 'APPROVED'):
   return { runId: 'r1', runDate: '2026-12-03', state, build: 'BUILT', approval, skipReason: null, candidateCount: 15, readsUsed: true, readsSource: 'cms', builtAt: ist(8, 0), buildFailure: null, buildError: null, health: { ok: true, checkedAt: null, error: null }, complaintCheck: null, webhookActive: true, variants, alerts: [], resolvedAt: null } as unknown as DigestStatusPayload['today'];
 }
 const page = (channel: PageStatus['channel'], p: string, status: PageStatus['status'], message: string | null): PageStatus => ({ channel, page: p, status, reason: null, since: null, resumesAt: null, by: null, note: null, detail: null, failures: 0, message });
-const queue = (todo: number, posted = 0, skipped = 0): QueueResult => ({ date: '2026-12-03', rows: [], counts: { todo, posted, skipped, all: todo + posted + skipped } });
-const premium = (todo: number): PremiumResult => ({ rows: [], next2: null, counts: { todo, posted: 0, skipped: 0, all: todo } });
+const queue = (todo: number, posted = 0, skipped = 0): QueueResult => ({ date: '2026-12-03', rows: [], next2: null, counts: { todo, posted, skipped, all: todo + posted + skipped } });
+const premium = (todo: number): PremiumResult => ({
+  rows: [], next2: null, counts: { todo, posted: 0, skipped: 0, all: todo },
+  adCard: { promo: null, text: null, lastPosted: null, articlesSinceAd: 0, due: false, afterMore: 2, message: null },
+});
 const backupOk: BackupStatus = { enabled: true, overdue: false, lastRun: { ranAt: ist(2, 20), ok: true } as BackupRun };
 const emailOk = { period: 'weekly', ranAt: ist(7, 0, 1), recipients: 6, sent: 6, failed: 0, error: null } as ReportEmailRun;
 const audienceOk = { enabled: true, ok: true, line: 'ok', breaker: { open: false, plain: null }, errors24h: { writerRetryable: 0, writerFatal: 0, seqConflict: 0, unknownStatus: 0 } } as never;

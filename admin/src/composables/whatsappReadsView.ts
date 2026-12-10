@@ -9,10 +9,11 @@
  *    zero bar and never a 0.
  *  - The span compared against is the server's `compare`, never inferred. If it was only partly counted the change is shown, but quietly
  *    (grey, with a sentence), because "up" would not be a like-for-like claim.
- *  - Colour follows the KEY, never its rank: a device keeps its colour whatever else is in the range (see `assignStyles`).
+ *  - Colour follows the KEY, never its rank: a device keeps its colour whatever else is in the range (see `assignStyles`). A device named
+ *    after a colour ("Blue", "White") is drawn in that colour, always; White gets a slate outline so it shows on a white page.
  */
 
-import type { WaBucket, WaGroup, WaKeyRow, WaReport } from '../../../src/services/reportsWhatsAppTypes';
+import type { WaBucket, WaGroup, WaKeyKind, WaKeyRow, WaReport } from '../../../src/services/reportsWhatsAppTypes';
 import { addDaysKey, daysInclusive, dirOf, fmtCount, fmtDay, fmtSigned, niceStep, type CardModel, type Dir } from './audienceView';
 
 export type { WaReport, WaNotReady, WaGroup, WaKeyRow, WaBucket } from '../../../src/services/reportsWhatsAppTypes';
@@ -116,20 +117,61 @@ export function changeView(change: number | null, pct: number | null, partialBas
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
-// Colours: one fixed colour per KEY (never by rank), validated as one adjacent-order set (navy → sky → pink → amber → teal → rust → grey)
+// Colours: one fixed colour per KEY (never by rank)
+//   premium = house navy · channel = WhatsApp green-teal (lime/cyan/fuchsia if a Teal or Green device would be mistaken for it) · other = grey · a device named after a colour = that colour ·
+//   any other device = the first free colour its name hashes to.
 // ---------------------------------------------------------------------------------------------------------------------------
 
 export const PREMIUM_COLOR = '#0b2545'; // the house navy: the biggest, quietest base
-export const CHANNEL_COLOR = '#5ab0f0';
+export const CHANNEL_COLOR = '#25a18e'; // WhatsApp green-teal (it was sky blue, which read as the device "Blue")
 export const OTHER_COLOR = '#94a3b8';
-/** Devices and any other `whatsapp-<x>` tag. Fixed order = fixed adjacency in the stack, so the whole set was checked for colour-blind separation. */
+/**
+ * The Channel keeps CHANNEL_COLOR unless a device named after a colour is too close to it (a device called Teal is 4 away, Green 9.5: two bars of
+ * one green-teal in one stack). Then it takes the first of these that is at least CLASH_DISTANCE from every colour-word device present: lime,
+ * cyan, fuchsia (each 14+ from all thirteen words). A report with no such device always draws the Channel in CHANNEL_COLOR.
+ */
+export const CHANNEL_FALLBACKS = ['#84cc16', '#22d3ee', '#c026d3'] as const;
+/** Devices and any other `whatsapp-<x>` tag. Fixed order = fixed adjacency in the stack. */
 export const DEVICE_COLORS = ['#d6558f', '#f2a600', '#0f9d8a', '#c2410c'] as const;
+
+/** White has no edge of its own on a white page, so a white key is always drawn with this 1 px outline (bars, legend, table, tooltip). */
+export const OUTLINE_COLOR = '#64748b';
+export const WHITE = '#ffffff';
+
+/** A device whose NAME is one of these words (any case, spaces around ignored) is drawn in this colour, whatever else is in the report. */
+export const WORD_COLORS: Readonly<Record<string, string>> = {
+  blue: '#2563eb',
+  white: WHITE,
+  black: '#111827',
+  red: '#dc2626',
+  green: '#16a34a',
+  yellow: '#eab308',
+  orange: '#ea580c',
+  purple: '#7c3aed',
+  pink: '#db2777',
+  grey: '#6b7280',
+  gray: '#6b7280',
+  brown: '#92400e',
+  teal: '#0d9488',
+  navy: '#1e3a8a',
+};
+/** The words in stack order (gray is grey). */
+const WORD_ORDER = ['blue', 'white', 'black', 'red', 'green', 'yellow', 'orange', 'purple', 'pink', 'grey', 'brown', 'teal', 'navy'] as const;
+
+/** The colour word a device name is, or null: "  Blue " → "blue", "Gray" → "grey". Only the whole name counts ("Blue 2" is not a colour word). */
+export function colourWord(name: string | null | undefined): string | null {
+  const w = (name ?? '').trim().toLowerCase();
+  if (!(w in WORD_COLORS)) return null;
+  return w === 'gray' ? 'grey' : w;
+}
 
 export type KeyStyle = {
   color: string;
-  /** The stacked series this key is drawn in. Keys past the last device colour share the grey "other" series. */
+  /** The stacked series this key is drawn in. Keys past the last free device colour share the grey "other" series. */
   seriesId: string;
   folded: boolean;
+  /** White: drawn with the OUTLINE_COLOR edge wherever it is a fill. */
+  outline: boolean;
 };
 
 function hashKey(s: string): number {
@@ -138,36 +180,77 @@ function hashKey(s: string): number {
   return h;
 }
 
+// OKLab distance (x100) between two #rrggbb colours: the same measure the chart palette was validated with.
+const toLinear = (c: number): number => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+function oklab(hex: string): [number, number, number] {
+  const [r, g, b] = [1, 3, 5].map((i) => toLinear(parseInt(hex.slice(i, i + 2), 16) / 255));
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+}
+export function colourDistance(a: string, b: string): number {
+  const x = oklab(a);
+  const y = oklab(b);
+  return 100 * Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+}
+/** A hashed device colour closer than this to a colour already in the report is taken off the table for that report (they would read as one). */
+export const CLASH_DISTANCE = 12;
+
 /**
- * Colour for every key of the report. premium / channel / other have their own; each device or tag starts at the colour its name hashes
- * to and moves on to the next free one only when two present keys collide, so a device keeps its colour from one range to the next
- * (almost always). More tags than device colours: the rest fold into the grey series (they still have their own table rows).
+ * Colour for every key of the report.
+ *  1. premium / channel / other have their own.
+ *  2. A device named after a colour gets that colour (the first of two with the same word; a second one is an ordinary device).
+ *  3. Every other device or tag starts at the colour its name hashes to and moves on to the next free one only when two present keys
+ *     collide, so a device keeps its colour from one range to the next (almost always). A colour is NOT free when it is too close to one
+ *     already in this report (a colour-named device, or the Channel): it would be mistaken for it. More tags than free colours: the
+ *     rest fold into the grey series (they still have their own table rows).
  */
-export function assignStyles(keys: readonly Pick<WaKeyRow, 'key' | 'kind'>[]): Map<string, KeyStyle> {
+export function assignStyles(keys: readonly { key: string; kind: WaKeyKind; label?: string }[]): Map<string, KeyStyle> {
   const out = new Map<string, KeyStyle>();
-  const free = DEVICE_COLORS.map((_, i) => i);
-  const devices: string[] = [];
-  for (const k of keys) {
-    if (k.kind === 'premium') out.set(k.key, { color: PREMIUM_COLOR, seriesId: 'premium', folded: false });
-    else if (k.kind === 'channel') out.set(k.key, { color: CHANNEL_COLOR, seriesId: 'channel', folded: false });
-    else if (k.kind === 'other') out.set(k.key, { color: OTHER_COLOR, seriesId: 'other', folded: false });
-    else devices.push(k.key);
+  const taken: string[] = []; // colours present in this report that a hashed colour must not resemble
+  const rest: string[] = [];
+  const wordUsed = new Set<string>();
+  const byKey = [...keys].sort((a, b) => a.key.localeCompare(b.key)); // a fixed order, so "the first Blue" is always the same device
+  const wordColours: string[] = [];
+  for (const k of byKey) {
+    if (k.kind !== 'device') continue;
+    const word = colourWord(k.label);
+    if (word && !wordUsed.has(word)) {
+      wordUsed.add(word);
+      const color = WORD_COLORS[word];
+      out.set(k.key, { color, seriesId: `word-${word}`, folded: false, outline: color === WHITE });
+      wordColours.push(color);
+      taken.push(color);
+    }
   }
-  for (const key of devices.sort()) {
+  // The Channel after the colour-word devices, so it can step aside for a Teal or a Green.
+  const channelColor = [CHANNEL_COLOR, ...CHANNEL_FALLBACKS].find((c) => wordColours.every((w) => colourDistance(c, w) >= CLASH_DISTANCE)) ?? CHANNEL_COLOR;
+  for (const k of keys) {
+    if (k.kind === 'premium') out.set(k.key, { color: PREMIUM_COLOR, seriesId: 'premium', folded: false, outline: false });
+    else if (k.kind === 'channel') {
+      out.set(k.key, { color: channelColor, seriesId: 'channel', folded: false, outline: false });
+      taken.push(channelColor);
+    } else if (k.kind === 'other') out.set(k.key, { color: OTHER_COLOR, seriesId: 'other', folded: false, outline: false });
+  }
+  for (const k of keys) if (!out.has(k.key)) rest.push(k.key);
+
+  const free = DEVICE_COLORS.map((_, i) => i).filter((i) => taken.every((c) => colourDistance(c, DEVICE_COLORS[i]) >= CLASH_DISTANCE));
+  for (const key of rest.sort()) {
     if (free.length === 0) {
-      out.set(key, { color: OTHER_COLOR, seriesId: 'other', folded: true });
+      out.set(key, { color: OTHER_COLOR, seriesId: 'other', folded: true, outline: false });
       continue;
     }
     let slot = hashKey(key) % DEVICE_COLORS.length;
     while (!free.includes(slot)) slot = (slot + 1) % DEVICE_COLORS.length;
     free.splice(free.indexOf(slot), 1);
-    out.set(key, { color: DEVICE_COLORS[slot], seriesId: `device-${slot}`, folded: false });
+    out.set(key, { color: DEVICE_COLORS[slot], seriesId: `device-${slot}`, folded: false, outline: false });
   }
   return out;
 }
 
 /** Stack order, bottom first. Fixed, so the same two colours always touch. */
-const SERIES_ORDER = ['premium', 'channel', ...DEVICE_COLORS.map((_, i) => `device-${i}`), 'other'];
+const SERIES_ORDER = ['premium', 'channel', ...WORD_ORDER.map((w) => `word-${w}`), ...DEVICE_COLORS.map((_, i) => `device-${i}`), 'other'];
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // The model: stacked series, bucket totals, what is uncounted
@@ -176,6 +259,8 @@ const SERIES_ORDER = ['premium', 'channel', ...DEVICE_COLORS.map((_, i) => `devi
 export type WaSeries = {
   id: string;
   color: string;
+  /** A white series: its fill is drawn with the outline edge. */
+  outline: boolean;
   label: string;
   keys: string[];
   /** One value per bucket; null = the bucket has no counted day. */
@@ -211,10 +296,10 @@ function sumCells(cells: (number | null)[][], pos: number): number | null {
 
 export function buildModel(r: WaReport): WaModel {
   const styles = assignStyles(r.keys);
-  const byId = new Map<string, { rows: WaKeyRow[]; color: string }>();
+  const byId = new Map<string, { rows: WaKeyRow[]; color: string; outline: boolean }>();
   for (const k of r.keys) {
     const st = styles.get(k.key) as KeyStyle;
-    const cur = byId.get(st.seriesId) ?? { rows: [], color: st.color };
+    const cur = byId.get(st.seriesId) ?? { rows: [], color: st.color, outline: st.outline };
     cur.rows.push(k);
     byId.set(st.seriesId, cur);
   }
@@ -226,6 +311,7 @@ export function buildModel(r: WaReport): WaModel {
     series.push({
       id,
       color: g.color,
+      outline: g.outline,
       label: merged ? FOLDED_LABEL : g.rows[0].label,
       keys: g.rows.map((k) => k.key),
       cells: r.buckets.map((_, pos) => sumCells(g.rows.map((k) => k.cells), pos)),
@@ -277,7 +363,7 @@ export function uncountedRuns(buckets: readonly Pick<WaBucket, 'counted'>[]): { 
   return runs;
 }
 
-export type TipLine = { label: string; value: string; color?: string; total?: boolean };
+export type TipLine = { label: string; value: string; color?: string; outline?: boolean; total?: boolean };
 export type TipView = { title: string; tag?: string; rows: TipLine[]; note?: string };
 
 /** The tooltip for bucket `pos`: top of the stack first (as it is drawn), only tags with views, then the total. */
@@ -288,7 +374,7 @@ export function bucketTip(r: WaReport, m: WaModel, pos: number): TipView {
   const rows: TipLine[] = [...m.series]
     .reverse()
     .filter((s) => (s.cells[pos] ?? 0) > 0)
-    .map((s) => ({ label: s.label, value: fmtCount(s.cells[pos]), color: s.color }));
+    .map((s) => ({ label: s.label, value: fmtCount(s.cells[pos]), color: s.color, outline: s.outline }));
   if (rows.length === 0) return { title: b.title, tag, rows: [], note: 'No WhatsApp views.' };
   rows.push({ label: 'All WhatsApp views', value: fmtCount(m.bucketTotals[pos]), total: true });
   return { title: b.title, tag, rows };
@@ -396,6 +482,7 @@ export type SummaryRow = {
   key: string;
   label: string;
   color: string;
+  outline: boolean;
   folded: boolean;
   views: string;
   ofWhatsApp: string;
@@ -414,6 +501,7 @@ export function summaryRows(r: WaReport, m: WaModel): SummaryRow[] {
       key: k.key,
       label: k.label,
       color: st.color,
+      outline: st.outline,
       folded: st.folded,
       views: fmtCount(k.total),
       ofWhatsApp: fmtShare(k.shareOfWhatsApp),
@@ -426,7 +514,7 @@ export function summaryRows(r: WaReport, m: WaModel): SummaryRow[] {
 
 export type MatrixCell = { text: string; none: boolean };
 export type MatrixHead = { text: string; title: string; uncounted: boolean };
-export type MatrixRow = { key: string; label: string; color: string; cells: MatrixCell[]; total: string };
+export type MatrixRow = { key: string; label: string; color: string; outline: boolean; cells: MatrixCell[]; total: string };
 export type Matrix = { heads: MatrixHead[]; rows: MatrixRow[]; foot: { cells: MatrixCell[]; total: string } };
 
 const cell = (v: number | null): MatrixCell => ({ text: fmtCount(v), none: v === null });
@@ -442,6 +530,7 @@ export function matrix(r: WaReport, m: WaModel): Matrix {
       key: k.key,
       label: k.label,
       color: (m.styles.get(k.key) as KeyStyle).color,
+      outline: (m.styles.get(k.key) as KeyStyle).outline,
       cells: k.cells.map(cell),
       total: fmtCount(k.total),
     })),
@@ -460,7 +549,7 @@ export function safeHttpUrl(u: string): string | null {
 }
 
 export type TopItem = { path: string; headline: string; href: string | null; views: string; pushed: boolean };
-export type TopSection = { key: string; label: string; color: string; /** "2,451 views" */ total: string; items: TopItem[] };
+export type TopSection = { key: string; label: string; color: string; outline: boolean; /** "2,451 views" */ total: string; items: TopItem[] };
 
 /** The expandable most-read lists, one per key, in the server's key order. A key with no articles keeps an (empty) section. */
 export function topSections(r: WaReport, m: WaModel): TopSection[] {
@@ -468,6 +557,7 @@ export function topSections(r: WaReport, m: WaModel): TopSection[] {
     key: k.key,
     label: k.label,
     color: (m.styles.get(k.key) as KeyStyle).color,
+    outline: (m.styles.get(k.key) as KeyStyle).outline,
     total: `${fmtCount(k.total)} ${k.total === 1 ? 'view' : 'views'}`,
     items: k.top.map((a) => ({ path: a.path, headline: a.headline || a.path, href: safeHttpUrl(a.url), views: fmtCount(a.views), pushed: a.fromCampaign })),
   }));

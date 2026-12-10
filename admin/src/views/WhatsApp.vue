@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { apiErrorMessage, useApi, type ApiError } from '../composables/useApi';
+import { apiErrorMessage, useApi, type ApiError, type RequestOptions } from '../composables/useApi';
 import WhatsAppNudgeCard from '../components/WhatsAppNudgeCard.vue';
+import WaNextCard, { type PairItem, type PairOutcome, type PairRowState } from '../components/WaNextCard.vue';
 
 type Status = 'TODO' | 'POSTED' | 'SKIPPED';
 type Row = {
@@ -26,14 +27,21 @@ type Row = {
   /** Present ONLY on a SKIPPED row whose sender unticked WhatsApp on Compose (no person acted): the single value 'compose_skip'. Never shown as a code. */
   skipReason?: string;
 };
+/** "Copy next 2": the first two To do rows of the day in the list's own order (push order, oldest first); one if only one is left; null = none. */
+type Next2 = { keys: string[]; text: string } | null;
 type QueueResponse = {
   date: string;
   rows: Row[];
+  next2?: Next2;
   counts: { todo: number; posted: number; skipped: number; all: number };
 };
 type Filter = 'todo' | 'posted' | 'skipped' | 'all';
 
 const api = useApi();
+// A mark is a write: if no reply comes, it may still have landed, so never invite a blind retry.
+const MARK_REQUEST: RequestOptions = {
+  unknownMessage: 'No reply from the server in time — the mark may still have gone through. Check the list before pressing again.',
+};
 
 // Dates are IST days (the server's day boundary). Today in IST = UTC + 5:30.
 const IST_MS = 5.5 * 3600 * 1000;
@@ -48,6 +56,8 @@ const qDate = String(useRoute().query.date ?? '');
 const date = ref<string>(/^\d{4}-\d{2}-\d{2}$/.test(qDate) && qDate >= minDate && qDate <= maxDate ? qDate : maxDate);
 const filter = ref<Filter>('todo');
 const rows = ref<Row[]>([]);
+const next2 = ref<Next2>(null);
+const loaded = ref(false); // the first list has arrived (an empty list is an answer; "not yet" is not)
 const counts = ref<QueueResponse['counts']>({ todo: 0, posted: 0, skipped: 0, all: 0 });
 const loading = ref(false);
 const error = ref<string | null>(null);
@@ -96,7 +106,9 @@ async function load(): Promise<void> {
   try {
     const data = await api.get<QueueResponse>(`/api/whatsapp/queue?date=${encodeURIComponent(date.value)}`);
     rows.value = data.rows;
+    next2.value = data.next2 ?? null;
     counts.value = data.counts;
+    loaded.value = true;
   } catch (e) {
     error.value = apiErrorMessage(e);
   } finally {
@@ -201,6 +213,55 @@ async function share(r: Row): Promise<void> {
   }
 }
 
+// ---- Copy next 2 → Mark both posted ---------------------------------------------------------------------------------------
+// The card (WaNextCard.vue) is the one Premium Group has. "Mark both posted" is this screen's own per-row mark, once for each of the two rows
+// (the same call, the same shared marks): a row of the every-push rule sends its own articleKey exactly as a single Posted does.
+const rowOf = (key: string): Row | undefined => rows.value.find((r) => r.articleKey === key);
+const pairItems = computed<PairItem[]>(() =>
+  (next2.value?.keys ?? []).map((k) => {
+    const r = rowOf(k);
+    return { id: k, time: r?.pushedTime ?? '', headline: r?.headline ?? 'An item that has left the list', tag: (r && kindLabel(r)) || undefined };
+  }),
+);
+function statusOf(key: string): PairRowState {
+  const r = rowOf(key);
+  return r ? { status: r.status, by: r.actedBy?.email ?? null } : null;
+}
+function markBody(r: Row, status: Status): { status: Status; articleKey?: string } {
+  return r.rule === 'push' ? { status, articleKey: r.articleKey } : { status };
+}
+/** Why one mark did not go through, in words (never a status code). */
+function whyFailed(e: unknown): string {
+  const err = e as ApiError;
+  if (err?.status === 409 && (err.body as { error?: string } | undefined)?.error === COMPOSE_SKIP) return 'it was skipped in Compose';
+  if (err?.status === 404) return 'it is no longer on the list';
+  if (err?.outcomeUnknown) return 'no reply from the server, so it may still have been marked';
+  return 'the server did not accept it';
+}
+/** The same per-row call for each of the two rows; says exactly which ones did not go through. */
+async function writeBoth(keys: string[], status: Status): Promise<PairOutcome> {
+  const targets = keys.map((k) => ({ key: k, row: rowOf(k) }));
+  const results = await Promise.allSettled(
+    targets.map((t) =>
+      t.row
+        ? api.post(`/api/whatsapp/queue/${encodeURIComponent(t.row.campaignId)}`, markBody(t.row, status), MARK_REQUEST)
+        : Promise.reject(Object.assign(new Error('gone'), { status: 404 })),
+    ),
+  );
+  await load();
+  const failed = results.flatMap((r, i) => (r.status === 'rejected' ? [{ i, why: whyFailed(r.reason) }] : []));
+  if (failed.length === 0) return {};
+  const head = (i: number): string => `“${targets[i].row?.headline.slice(0, 48) ?? 'an item'}”`;
+  const word = status === 'POSTED' ? 'Marked Posted' : 'Back on To do';
+  const done = results.flatMap((r, i) => (r.status === 'fulfilled' ? [head(i)] : []));
+  return {
+    error: (done.length ? `${word}: ${done.join(', ')}. ` : '') + `Not changed: ${failed.map((f) => `${head(f.i)} (${f.why})`).join(', ')}. The list has been refreshed.`,
+    remaining: failed.map((f) => keys[f.i]),
+  };
+}
+const markBoth = (keys: string[]): Promise<PairOutcome> => writeBoth(keys, 'POSTED');
+const undoBoth = (keys: string[]): Promise<PairOutcome> => writeBoth(keys, 'TODO');
+
 const composeSkipped = (r: Row): boolean => r.status === 'SKIPPED' && r.skipReason === COMPOSE_SKIP;
 function actedLine(r: Row): string {
   if (composeSkipped(r)) return 'Skipped in Compose';
@@ -270,6 +331,19 @@ onBeforeUnmount(() => {
 
     <div v-if="error" class="banner err">{{ error }}</div>
     <div v-if="note" class="banner warn">{{ note }}</div>
+
+    <!-- The first two still to do, in the order they are to be posted. -->
+    <WaNextCard
+      :items="pairItems"
+      :text="next2?.text ?? ''"
+      :loaded="loaded"
+      :problem="!!error && !loaded"
+      list-hint="The first two still to do, in push order:"
+      empty-hint="Nothing left to post for this day."
+      :status-of="statusOf"
+      :mark-both="markBoth"
+      :undo-both="undoBoth"
+    />
 
     <div class="card">
       <table class="stack">

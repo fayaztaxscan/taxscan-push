@@ -63,9 +63,14 @@ export type QueueRow = {
   skipReason?: typeof COMPOSE_SKIP;
 };
 
+/** "Copy next 2" (brief 2026-12-10-whatsapp-ads-stage-b, Follow-up 3): the first two To do rows of the day in the list's own order (push order, oldest first). */
+export type QueueNext2 = { keys: string[]; text: string };
+
 export type QueueResult = {
   date: string;
   rows: QueueRow[];
+  /** The first two To do rows (one if only one is left, null when none), their ready posts joined by one blank line. Posted, Skipped and compose-skipped rows are never picked. */
+  next2: QueueNext2 | null;
   counts: { todo: number; posted: number; skipped: number; all: number };
 };
 
@@ -225,7 +230,13 @@ export async function getQueue(portal: string, day: string, opts: QueueOpts = {}
   // One list, in the order things were pushed. Only sorted when there are new-rule rows: with the switch off the order is exactly today's.
   if (pushes.length > 0 || composeSkipped.length > 0) rows.sort((a, b) => (a.pushedAt === b.pushedAt ? (a.campaignId < b.campaignId ? -1 : 1) : a.pushedAt < b.pushedAt ? -1 : 1));
   const n = (s: QueueStatus) => rows.filter((r) => r.status === s).length;
-  return { date: day, rows, counts: { todo: n('TODO'), posted: n('POSTED'), skipped: n('SKIPPED'), all: rows.length } };
+  const pair = rows.filter((r) => r.status === 'TODO').slice(0, 2);
+  return {
+    date: day,
+    rows,
+    next2: pair.length ? { keys: pair.map((r) => r.articleKey), text: pair.map((r) => r.text).join('\n\n') } : null,
+    counts: { todo: n('TODO'), posted: n('POSTED'), skipped: n('SKIPPED'), all: rows.length },
+  };
 }
 
 /** The most recently acted mark of a list, or undefined. */

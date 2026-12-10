@@ -4,15 +4,15 @@ import { useApi, type RequestOptions } from '../composables/useApi';
 import {
   deviceErrorMessage,
   errorCode,
-  kindLabel,
   plural,
   repostLine,
+  rowChips,
   stamp,
   statusWord,
   dayLabel,
   istHM,
+  type AdListRef,
   type BundleItemRef,
-  type DeviceAdView,
   type DeviceList,
   type DeviceRepostRow,
   type DeviceRow,
@@ -20,23 +20,25 @@ import {
   type PlanOverview,
   type RowStatus,
 } from '../composables/deviceView';
-import { canTouchShare, loadPictureFile, sameOriginPath, shareText, writeClipboard } from '../composables/waBrowser';
+import { canTouchShare, shareText, writeClipboard } from '../composables/waBrowser';
+import WaAdCard from './WaAdCard.vue';
+import WaNextCard, { type PairItem, type PairOutcome, type PairRowState } from './WaNextCard.vue';
 
 /**
  * The Post tab: one device's list. Top to bottom: the senior's plan for today, the red mark when articles have gone out without ads,
- * the reposts a senior asked for, THE BUNDLE (the next article or two with the ad the server's rotation chose), then every push of
- * the last 48 hours with per-row Copy / Posted / Skip.
- *
- * The one new element is the bundle card: the articles carry the navy rule of Premium's "pair", and the ad beside them carries the same
- * rule dashed, so the rhythm (article, then ad) is visible before it is read. The text copied is exactly the server's `bundle.text`.
- * Copy never marks Posted; the person marks after pasting.
+ * the reposts a senior asked for, then TWO SEPARATE CARDS (articles and ad are never posted together), then every push of the last
+ * 48 hours with per-row Copy / Posted / Skip.
+ *   1. The articles card is Premium Group's "Copy next 2" (WaNextCard.vue): the next two to post, due reposts first, then the newest.
+ *   2. The ad card below it (WaAdCard.vue, shared with the WhatsApp Premium Group) is the next ad, a course, product or page push scheduled
+ *      in Compose, with its own Copy / Share / "Mark ad posted" and an Undo that has no time limit. It says "Ad due now" once the device has
+ *      posted as many articles since its last ad as its rhythm asks, else how many more. Ad rows on the list carry an "Ad" badge.
+ * The text copied is exactly the server's (`next.text`, `adCard.text`). Copy never marks Posted; the person marks after pasting.
  */
 const props = defineProps<{ devices: DeviceSummary[]; deviceId: string | null; senior: boolean; isAdmin: boolean }>();
 const emit = defineEmits<{ 'update:deviceId': [id: string]; ask: [] }>();
 
 const api = useApi();
 const POLL_MS = 60_000;
-const UNDO_MS = 10 * 60_000; // the server's window for undoing a bundle
 // A mark is a write: with no reply it may still have landed, so never invite a blind retry.
 const MARK_REQUEST: RequestOptions = {
   unknownMessage: 'No reply from the server in time — the mark may still have gone through. Check the list before pressing again.',
@@ -69,9 +71,7 @@ let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
 const msgBox = ref<HTMLElement | null>(null);
 const listCard = ref<HTMLElement | null>(null);
-const copyBtn = ref<HTMLButtonElement | null>(null);
 
-const deviceName = computed(() => list.value?.device.name ?? props.devices.find((d) => d.id === props.deviceId)?.name ?? 'this device');
 const updatedLabel = computed(() => (updatedAt.value ? `${istHM(updatedAt.value.getTime())} IST` : ''));
 const clip = (s: string, n = 60): string => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
 
@@ -163,16 +163,13 @@ async function showMessage(): Promise<void> {
   msgBox.value?.scrollIntoView({ block: 'nearest' });
 }
 
-// A new device: nothing of the old one may stay on screen (least of all a half-finished bundle).
+// A new device: nothing of the old one may stay on screen (the ad card is keyed by device, so a half-finished ad copy goes too).
 watch(
   () => props.deviceId,
   () => {
     list.value = null;
     loaded.value = false;
     loadProblem.value = null;
-    snap.value = null;
-    lastMark.value = null;
-    pictureFile.value = null;
     error.value = null;
     notice.value = null;
     copyFail.value = null;
@@ -277,207 +274,80 @@ async function settleFocus(): Promise<void> {
   if (!a || a === document.body || !document.contains(a)) listCard.value?.focus({ preventScroll: true });
 }
 
-// ---- The bundle -------------------------------------------------------------------------------------------------------
-type Shown = { items: BundleItemRef[]; text: string; ad: DeviceAdView | null; heads: string[]; warning: string | null };
-type Snap = Shown & { how: 'copied' | 'shared'; copyOk: boolean };
-/** What was copied or shared. A snapshot: a refresh must never change which items "Mark bundle posted" marks. */
-const snap = ref<Snap | null>(null);
-const bundleBusy = ref(false);
-const justCopied = ref(false);
-let justTimer: ReturnType<typeof setTimeout> | null = null;
-const bundleBox = ref<HTMLTextAreaElement | null>(null);
-const textOpen = ref(false);
-
-function headOf(it: BundleItemRef): string {
-  if (it.type === 'article') return rows.value.find((r) => r.key === it.key)?.headline ?? 'An item that has left the list';
-  return (list.value?.reposts ?? []).find((r) => r.targetId === it.targetId)?.headline ?? 'An item that has left the list';
-}
-const liveShown = computed<Shown | null>(() => {
-  const b = list.value?.bundle;
-  return b ? { items: b.items, text: b.text, ad: b.ad, warning: b.warning, heads: b.items.map(headOf) } : null;
-});
-const shown = computed<Shown | null>(() => snap.value ?? liveShown.value);
-const hasAd = computed(() => !!shown.value?.ad);
-const itemWord = computed(() => ((shown.value?.items.length ?? 1) > 1 ? `${shown.value?.items.length} articles` : 'article'));
-const copyLabel = computed(() => {
-  if (snap.value?.how === 'copied') return justCopied.value ? 'Copied' : 'Copy again';
-  return hasAd.value ? `Copy ${itemWord.value} + ad` : `Copy ${itemWord.value}`;
-});
-const markLabel = computed(() => (hasAd.value ? 'Mark bundle posted' : 'Mark posted'));
 const rhythm = computed(() => {
   const n = list.value?.device.articlesPerAd ?? 1;
   return n === 1 ? 'an ad after every article' : `an ad after every ${n} articles`;
 });
-const bundleHint = computed(() => {
-  if (snap.value) {
-    if (snap.value.how === 'copied' && !snap.value.copyOk) return '';
-    return snap.value.how === 'shared' ? 'Shared. Once it is posted, mark it below.' : 'Copied. Paste it into the group, then mark it posted.';
-  }
-  if (!loaded.value) return loadProblem.value ? 'The list has not loaded.' : 'Loading the list…';
-  return '';
-});
-/** The items someone else has since marked (or that left the list): said plainly, so nothing is posted twice. */
-const snapChanged = computed(() => {
-  const s = snap.value;
-  if (!s || bundleBusy.value) return [] as string[];
-  const out: string[] = [];
-  s.items.forEach((it, i) => {
-    const row = it.type === 'article' ? rows.value.find((r) => r.key === it.key) : (list.value?.reposts ?? []).find((r) => r.targetId === it.targetId);
-    if (!row) out.push(`“${clip(s.heads[i])}” has left the list.`);
-    else if (row.status !== 'TODO') out.push(`“${clip(s.heads[i])}” is now marked ${statusWord(row.status)}${row.actedBy ? ' by ' + row.actedBy.email : ''}.`);
-  });
-  return out;
-});
 
-// The ad's picture, fetched when the bundle appears so Share can open the phone's sheet at the tap (Safari needs a fresh tap).
-const pictureFile = ref<File | null>(null);
-let pictureSeq = 0;
-watch(
-  () => shown.value?.ad?.imageUrl ?? null,
-  async (url) => {
-    const seq = ++pictureSeq;
-    pictureFile.value = null;
-    if (!url || !canShare) return;
-    const f = await loadPictureFile(url);
-    if (seq === pictureSeq) pictureFile.value = f;
-  },
-  { immediate: true },
+// ---- The articles card: "Copy next 2" ----------------------------------------------------------------------------------
+const articleId = (key: string): string => 'a:' + key;
+const repostId = (targetId: string): string => 'r:' + targetId;
+/** The server's item reference for a card id. */
+function refOf(id: string): BundleItemRef {
+  return id.startsWith('r:') ? { type: 'repost', targetId: id.slice(2) } : { type: 'article', key: id.slice(2) };
+}
+const pairItems = computed<PairItem[]>(() =>
+  (list.value?.next?.items ?? []).map((it) => {
+    if (it.type === 'repost') {
+      const r = (list.value?.reposts ?? []).find((x) => x.targetId === it.targetId);
+      return { id: repostId(it.targetId), time: r?.postFromTime ?? '', headline: r?.headline ?? 'An item that has left the list', tag: 'Post again' };
+    }
+    const r = rows.value.find((x) => x.key === it.key);
+    return { id: articleId(it.key), time: r?.pushedTime ?? '', headline: r?.headline ?? 'An item that has left the list' };
+  }),
 );
-const adThumb = computed(() => sameOriginPath(shown.value?.ad?.imageUrl));
-
-function takeSnap(how: Snap['how'], copyOk: boolean): void {
-  const s = snap.value ?? liveShown.value;
-  if (!s) return;
-  snap.value = { items: s.items, text: s.text, ad: s.ad, heads: s.heads, warning: s.warning, how, copyOk };
+function statusOf(id: string): PairRowState {
+  const row = id.startsWith('r:') ? (list.value?.reposts ?? []).find((r) => r.targetId === id.slice(2)) : rows.value.find((r) => r.key === id.slice(2));
+  return row ? { status: row.status, by: row.actedBy?.email ?? null } : null;
 }
-async function copyBundle(): Promise<void> {
-  const base = snap.value ?? liveShown.value;
-  if (!base) return;
-  error.value = null;
-  notice.value = null;
-  // Copy exactly what the server gave, as it stands: no refresh first (iOS drops the tap's permission across a wait).
-  const ok = await writeClipboard(base.text);
-  takeSnap('copied', ok);
-  justCopied.value = ok;
-  if (justTimer) clearTimeout(justTimer);
-  if (ok) justTimer = setTimeout(() => (justCopied.value = false), 2000);
-  if (ok) void announce(`Copied ${itemWord.value}${hasAd.value ? ' and the ad' : ''}.`);
-  if (!ok) {
-    textOpen.value = true;
-    await nextTick();
-    bundleBox.value?.focus();
-    bundleBox.value?.select();
-    requestAnimationFrame(() => {
-      if (bundleBox.value) bundleBox.value.scrollTop = 0;
-    });
-  }
-}
-async function shareBundle(): Promise<void> {
-  const base = snap.value ?? liveShown.value;
-  if (!base) return;
-  error.value = null;
-  notice.value = null;
-  // The first await is the share itself: the picture was loaded ahead of time.
-  const r = await shareText(base.text, base.ad?.imageUrl ? pictureFile.value : null);
-  if (r === 'failed') {
-    error.value = 'Sharing did not work — use Copy instead.';
-    return;
-  }
-  if (r === 'shared') takeSnap('shared', true);
-}
-function closeSnap(): void {
-  snap.value = null;
-  justCopied.value = false;
-  textOpen.value = false;
-  void nextTick(() => copyBtn.value?.focus());
-}
-
-// Marking a bundle, and the ten minutes to take it back.
-type LastMark = { items: BundleItemRef[]; adPostId: string | null; heads: string[]; at: number; deviceId: string; withAd: boolean };
-const lastMark = ref<LastMark | null>(null);
-const now = ref(Date.now());
-let clock: ReturnType<typeof setInterval> | null = null;
-const undoLeftMin = computed(() => {
-  const m = lastMark.value;
-  if (!m || m.deviceId !== props.deviceId) return 0;
-  const left = UNDO_MS - (now.value - m.at);
-  return left > 0 ? Math.ceil(left / 60_000) : 0;
-});
-const undoBusy = ref(false);
-
-async function markBundle(): Promise<void> {
-  const b = shown.value;
+/** One call for both: both are marked or neither (the server does it in one transaction). */
+async function writeNext(ids: string[], status: 'POSTED' | 'TODO'): Promise<PairOutcome> {
   const id = props.deviceId;
-  if (!b || !id || bundleBusy.value) return;
-  bundleBusy.value = true;
+  if (!id) return { error: 'No device is open.' };
   marking.value++;
   error.value = null;
   notice.value = null;
   try {
-    const res = await api.post<{ ok: boolean; adPostId: string | null }>(
-      `/api/whatsapp-devices/${encodeURIComponent(id)}/bundle`,
-      { items: b.items, adId: b.ad?.id ?? null },
-      MARK_REQUEST,
-    );
-    lastMark.value = { items: b.items, adPostId: res.adPostId ?? null, heads: b.heads, at: Date.now(), deviceId: id, withAd: !!b.ad };
-    now.value = Date.now();
-    snap.value = null;
-    justCopied.value = false;
-    textOpen.value = false;
+    await api.post(`/api/whatsapp-devices/${encodeURIComponent(id)}/mark-next`, { items: ids.map(refOf), status }, MARK_REQUEST);
     await afterWrite();
-    notice.value = b.ad ? 'The bundle is marked Posted.' : b.items.length > 1 ? 'Both articles are marked Posted.' : 'The article is marked Posted.';
-    void announce(notice.value);
-    await nextTick();
-    copyBtn.value?.focus({ preventScroll: true });
+    return {};
   } catch (e) {
-    error.value = errorCode(e) === 'not_found' ? 'An item in this bundle has left the list, so it was not marked. The list has been refreshed.' : deviceErrorMessage(e);
     await afterWrite();
-    await showMessage();
+    return {
+      error:
+        errorCode(e) === 'bad_items'
+          ? 'The list has changed since you copied these, so nothing was marked. It has been refreshed: check it, then copy again.'
+          : deviceErrorMessage(e, 'The mark was not saved.'),
+    };
   } finally {
-    bundleBusy.value = false;
     marking.value--;
   }
 }
-async function undoBundle(): Promise<void> {
-  const m = lastMark.value;
-  const id = props.deviceId;
-  if (!m || !id || undoBusy.value) return;
-  undoBusy.value = true;
-  marking.value++;
-  error.value = null;
-  notice.value = null;
-  try {
-    await api.post(`/api/whatsapp-devices/${encodeURIComponent(id)}/bundle/undo`, { items: m.items, adPostId: m.adPostId }, MARK_REQUEST);
-    lastMark.value = null;
-    await afterWrite();
-    notice.value = 'Undone. The items are back on the To do list.';
-    void announce(notice.value);
-  } catch (e) {
-    if (errorCode(e) === 'too_late') lastMark.value = null;
-    error.value = deviceErrorMessage(e);
-    await afterWrite();
-    await showMessage();
-  } finally {
-    undoBusy.value = false;
-    marking.value--;
-  }
-}
+const markNext = (ids: string[]): Promise<PairOutcome> => writeNext(ids, 'POSTED');
+const undoNext = (ids: string[]): Promise<PairOutcome> => writeNext(ids, 'TODO');
+const nextEmpty = computed(() => (counts.value.all === 0 ? 'Nothing was pushed in the last 48 hours.' : 'Nothing left to post. New pushes appear here as they go out.'));
 
-const lastMarkHeads = computed(() => (lastMark.value ? lastMark.value.heads.map((h) => `“${clip(h, 48)}”`).join(' and ') : ''));
+// ---- The ad card ------------------------------------------------------------------------------------------------------
+// The card itself is WaAdCard.vue (shared with the WhatsApp Premium Group); here only the list's reload and the "a mark is in flight" count.
+const adList = computed<AdListRef | null>(() => (props.deviceId ? { kind: 'device', deviceId: props.deviceId } : null));
+const adCard = computed(() => list.value?.adCard ?? null);
+function onAdBusy(on: boolean): void {
+  marking.value += on ? 1 : -1;
+}
+async function reloadAfterAd(): Promise<void> {
+  await afterWrite();
+}
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 onMounted(() => {
   refreshAll();
   pollTimer = setInterval(tick, POLL_MS);
-  clock = setInterval(() => (now.value = Date.now()), 15_000);
   document.addEventListener('visibilitychange', onVisibility);
 });
 onBeforeUnmount(() => {
   if (pollTimer) clearInterval(pollTimer);
-  if (clock) clearInterval(clock);
   document.removeEventListener('visibilitychange', onVisibility);
   if (copiedTimer) clearTimeout(copiedTimer);
-  if (justTimer) clearTimeout(justTimer);
 });
 </script>
 
@@ -534,7 +404,7 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="list.redMark" class="banner err wad-red" role="status">
           <p class="banner-lead">{{ list.redMark.message }}</p>
-          <p class="banner-detail">Post an ad with the next article to catch up.</p>
+          <p class="banner-detail">Post the next ad to catch up.</p>
         </div>
 
         <!-- Posts a senior asked for again. Open ones first and prominent, done ones dimmed. -->
@@ -568,68 +438,35 @@ onBeforeUnmount(() => {
           </ul>
         </div>
 
-        <!-- THE BUNDLE -->
-        <div class="card wad-bundle" aria-label="Next to post">
-          <p class="wad-today">
-            Today: <strong>{{ plural(list.today.articlesPosted, 'article', 'articles') }}</strong> · <strong>{{ plural(list.today.adsPosted, 'ad', 'ads') }}</strong>
-            <span class="muted"> · {{ rhythm }}</span>
-          </p>
+        <p class="wad-today">
+          Today: <strong>{{ plural(list.today.articlesPosted, 'article', 'articles') }}</strong> · <strong>{{ plural(list.today.adsPosted, 'ad', 'ads') }}</strong>
+          <span class="muted"> · {{ rhythm }}</span>
+        </p>
 
-          <div v-if="lastMark && undoLeftMin > 0" class="wad-undo" role="status">
-            <span>Marked posted: {{ lastMarkHeads }}. Undo works for {{ plural(undoLeftMin, 'more minute', 'more minutes') }}.</span>
-            <button type="button" class="btn btn-mini" :disabled="undoBusy" @click="undoBundle">{{ undoBusy ? 'Undoing…' : 'Undo' }}</button>
-          </div>
+        <!-- THE ARTICLES: Premium Group's "Copy next 2". No ad in it, ever. -->
+        <WaNextCard
+          :items="pairItems"
+          :text="list.next?.text ?? ''"
+          :loaded="loaded"
+          :problem="!!loadProblem && !loaded"
+          list-hint="The next two to post, a repost someone asked for first:"
+          :empty-hint="nextEmpty"
+          :status-of="statusOf"
+          :mark-both="markNext"
+          :undo-both="undoNext"
+        />
 
-          <template v-if="shown">
-            <ul class="wad-seq">
-              <li v-for="(h, i) in shown.heads" :key="i" class="wad-seq-article">
-                <span class="wad-seq-tag">{{ shown.items[i].type === 'repost' ? 'Post again' : 'Article' }}</span>
-                <span class="wad-seq-text">{{ h }}</span>
-              </li>
-              <li v-if="shown.ad" class="wad-seq-ad">
-                <img v-if="adThumb" class="wad-ad-thumb" :src="adThumb" alt="" />
-                <span class="wad-seq-body">
-                  <span class="wad-seq-tag">Ad</span>
-                  <span class="wad-seq-text">{{ shown.ad.advertiser }} — {{ shown.ad.title }}</span>
-                </span>
-              </li>
-              <li v-else class="wad-seq-ad wad-seq-noad">
-                <span class="wad-seq-text">{{ shown.warning ?? `No ad scheduled for ${deviceName} now — tell a senior` }}</span>
-              </li>
-            </ul>
-
-            <div class="wad-bundle-acts">
-              <button
-                ref="copyBtn"
-                type="button"
-                class="btn wad-big"
-                :class="{ 'btn-primary': snap?.how !== 'copied', 'wad-copied': justCopied }"
-                aria-describedby="wad-bundle-hint"
-                @click="copyBundle"
-              >
-                {{ copyLabel }}
-              </button>
-              <button v-if="canShare" type="button" class="btn wad-big" @click="shareBundle">Share</button>
-              <button type="button" class="btn wad-big" :class="{ 'btn-primary': !!snap }" :disabled="bundleBusy" @click="markBundle">
-                {{ bundleBusy ? 'Marking…' : markLabel }}
-              </button>
-            </div>
-            <p id="wad-bundle-hint" class="muted wad-hint">{{ bundleHint }}</p>
-
-            <div v-if="snapChanged.length" class="banner warn" style="margin: 8px 0 0">
-              <p v-for="m in snapChanged" :key="m" class="banner-lead" style="font-weight: 400">{{ m }}</p>
-            </div>
-            <p v-if="snap && snap.how === 'copied' && !snap.copyOk" class="banner warn" role="alert" style="margin: 8px 0 0">
-              Could not copy automatically. Select the text below and copy it, then paste it into the group.
-            </p>
-            <details class="wad-text" :open="textOpen" @toggle="textOpen = ($event.target as HTMLDetailsElement).open">
-              <summary>Preview the text</summary>
-              <textarea ref="bundleBox" readonly rows="8" :value="shown.text" aria-label="The text that Copy puts on the clipboard" @focus="($event.target as HTMLTextAreaElement).select()"></textarea>
-            </details>
-            <button v-if="snap" type="button" class="btn btn-mini wad-close" @click="closeSnap">Close</button>
-          </template>
-          <p v-else-if="loaded" class="wad-nothing">Nothing left to post. New pushes appear here as they go out.</p>
-        </div>
+        <!-- THE AD: posted on its own, a little later. -->
+        <WaAdCard
+          v-if="adCard && adList"
+          :key="deviceId ?? ''"
+          :card="adCard"
+          :list="adList"
+          :loaded="loaded"
+          :problem="!!loadProblem && !loaded"
+          :reload="reloadAfterAd"
+          @busy="onAdBusy"
+        />
       </template>
 
       <div class="wad-controls">
@@ -658,9 +495,8 @@ onBeforeUnmount(() => {
               </td>
               <td class="cell-lead wad-head">
                 <span class="wad-headline">{{ r.headline }}</span>
-                <div v-if="kindLabel(r.kind) || r.category" class="wad-cat">
-                  <span v-if="kindLabel(r.kind)" class="wad-kind">{{ kindLabel(r.kind) }}</span>
-                  <span v-if="r.category" class="wad-kind">{{ r.category }}</span>
+                <div v-if="rowChips(r).length" class="wad-cat">
+                  <span v-for="c in rowChips(r)" :key="c.text" class="wad-kind" :class="{ 'wad-ad-badge': c.ad }" :title="c.ad ? 'An ad: posted on its own, not with the articles' : undefined">{{ c.text }}</span>
                 </div>
                 <div v-if="copyFail && copyFail.key === r.key" class="wad-fallback" :data-fallback="r.key">
                   <p class="muted" role="alert">Could not copy automatically. Select this text and copy it.</p>
@@ -838,109 +674,13 @@ onBeforeUnmount(() => {
   margin-top: 8px;
 }
 
-/* The bundle: articles on a solid navy rule (Premium's "pair"), the ad on the same rule dashed. */
-.wad-bundle {
-  margin-bottom: 4px;
-}
+/* The two cards: articles (WaNextCard, Premium's pair) and, below it, the ad (WaAdCard). */
 .wad-today {
   margin: 0 0 10px;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
-.wad-undo {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
-  color: #166534;
-  border-radius: 8px;
-  padding: 8px 12px;
-  margin: 0 0 12px;
-  font-size: 13px;
-}
-.wad-seq {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 10px;
-}
-.wad-seq li {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 2px 0 2px 12px;
-  border-left: 3px solid var(--primary);
-  font-size: 15px;
-  line-height: 1.4;
-}
-.wad-seq-ad {
-  border-left-style: dashed !important;
-}
-.wad-seq-body {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.wad-seq-tag {
-  display: block;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--muted);
-  letter-spacing: 0.02em;
-}
-.wad-seq li:not(.wad-seq-ad) {
-  flex-direction: column;
-  gap: 2px;
-}
-.wad-seq-text {
-  overflow-wrap: anywhere;
-}
-.wad-seq-noad {
-  border-left-color: var(--warn) !important;
-  color: var(--warn);
-  font-size: 14px !important;
-  font-weight: 600;
-}
-.wad-ad-thumb {
-  width: 44px;
-  height: 44px;
-  object-fit: cover;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  flex: none;
-}
-.wad-bundle-acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 14px;
-}
-.wad-big {
-  font-size: 15px;
-  padding: 11px 20px;
-  min-height: 44px;
-}
-.wad-hint {
-  margin: 8px 0 0;
-  font-size: 13px;
-}
-.wad-hint:empty {
-  display: none;
-}
-.wad-text {
-  margin-top: 10px;
-}
-.wad-text summary {
-  cursor: pointer;
-  font-size: 13px;
-  color: var(--muted);
-  padding: 6px 0;
-}
-.wad-text textarea,
+/* The same drawn chevron as the Ad report's "Days as a table": display:flex drops the browser's own marker. */
 .wad-fallback textarea {
   display: block;
   width: 100%;
@@ -955,14 +695,6 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
   resize: vertical;
   min-height: 110px;
-}
-.wad-close {
-  margin-top: 6px;
-}
-.wad-nothing {
-  margin: 0;
-  font-size: 14px;
-  color: var(--muted);
 }
 .wad-fallback {
   margin-top: 8px;
@@ -1014,6 +746,11 @@ onBeforeUnmount(() => {
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
+}
+.wad-kind.wad-ad-badge {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
 }
 .wad-status {
   font-size: 12px;
@@ -1071,10 +808,6 @@ tr.wad-done .wad-headline {
   .wad-bar-end .muted {
     flex: 1 0 100%;
   }
-  .wad-bundle-acts .btn {
-    flex: 1 1 100%;
-    min-height: 48px;
-  }
   .wad-acts .btn {
     flex: 1 1 auto;
     min-height: 44px;
@@ -1083,28 +816,9 @@ tr.wad-done .wad-headline {
     margin-right: 0;
     min-height: 44px;
   }
-  .wad-text summary {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-  }
-  .wad-close {
-    min-height: 44px;
-  }
-  .wad-undo {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .wad-undo .btn {
-    min-height: 44px;
-  }
-  /* The global 16px rule for fields is a type selector; these class rules would beat it. */
-  .wad-text textarea,
+  /* The global 16px rule for fields is a type selector; this class rule would beat it. */
   .wad-fallback textarea {
     font-size: 16px;
-  }
-  .wad-text textarea {
-    max-height: 15rem;
   }
 }
 </style>
