@@ -20,6 +20,7 @@ import cron from 'node-cron';
 import { prisma } from '../lib/prisma';
 import { env } from '../lib/env';
 import { safeErrorLog } from '../lib/httpErrors';
+import { sweepAuthTokens } from '../lib/emailAuth';
 
 export type SweepDeps = {
   now?: Date;
@@ -97,6 +98,12 @@ export function startAuditRetentionSweeper(): void {
       isSweeping = true;
       try {
         await sweepAuditRetention();
+        // Same tick: spent and expired reset tokens / sign-in codes older than 7 days (brief 2026-12-10-forgot-password-email-code).
+        const swept = await sweepAuthTokens();
+        if (swept.resetTokens + swept.loginCodes > 0) {
+          // eslint-disable-next-line no-console
+          console.log(`[auth-sweep] deleted reset_tokens=${swept.resetTokens} login_codes=${swept.loginCodes}`);
+        }
       } catch (err) {
         // eslint-disable-next-line no-console
         console.error('[audit-sweep] tick failed', safeErrorLog(err, { stack: true }));

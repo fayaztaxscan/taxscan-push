@@ -45,13 +45,19 @@ export function createAuthRouter(
 
   /**
    * GET /api/auth/methods — which sign-in doors are open, for the login and accept-invite pages (public, no secrets). With SSO off it
-   * answers `{sso:'off'}` and nothing else, so the SPA shows no CMS button. With it on it also carries the refusal sentences, keyed by
+   * answers `{sso:'off', forgotPassword, emailCode}` and nothing else, so the SPA shows no CMS button. With it on it also carries the refusal sentences, keyed by
    * the `?sso_error=` code a refused sign-in returns with, so the wording lives in one place (`services/sso/messages.ts`).
    */
   router.get('/methods', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const mode = env.sso.mode;
-    return res.json(mode === 'off' ? { sso: 'off' } : { sso: mode, messages: SSO_MESSAGES });
+    // The two e-mail doors (brief 2026-12-10-forgot-password-email-code): the SPA shows a link only for a door that is on AND open
+    // (sso_only closes both, exactly as it closes the password form).
+    const emailDoors = {
+      forgotPassword: env.auth.forgotPasswordEnabled && mode !== 'sso_only',
+      emailCode: env.auth.emailCodeEnabled && mode !== 'sso_only',
+    };
+    return res.json(mode === 'off' ? { sso: 'off', ...emailDoors } : { sso: mode, messages: SSO_MESSAGES, ...emailDoors });
   });
 
   router.post('/login', limiter, async (req, res, next) => {

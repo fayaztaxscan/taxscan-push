@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuth, AuthError } from '../composables/useAuth';
+import PasswordInput from '../components/PasswordInput.vue';
 
 const router = useRouter();
 const { user, changePassword } = useAuth();
@@ -12,6 +13,10 @@ const confirmPassword = ref('');
 const error = ref<string | null>(null);
 const submitting = ref(false);
 const done = ref(false);
+// The three fields, so a successful change can put every shown password back to hidden before the redirect.
+const curField = ref<InstanceType<typeof PasswordInput> | null>(null);
+const newField = ref<InstanceType<typeof PasswordInput> | null>(null);
+const confField = ref<InstanceType<typeof PasswordInput> | null>(null);
 
 const isForced = computed(() => !!user.value?.passwordResetRequired);
 const canSubmit = computed(
@@ -31,6 +36,7 @@ async function onSubmit() {
   try {
     await changePassword(currentPassword.value, newPassword.value);
     done.value = true;
+    for (const f of [curField, newField, confField]) f.value?.hide();
     // Auto-route into Today after a brief success message so the
     // forced-flow doesn't leave the user staring at this page.
     setTimeout(() => router.push('/today'), 800);
@@ -63,10 +69,10 @@ async function onSubmit() {
       <form @submit.prevent="onSubmit">
         <div class="form-row">
           <label for="cur">Current password</label>
-          <input
+          <PasswordInput
             id="cur"
+            ref="curField"
             v-model="currentPassword"
-            type="password"
             autocomplete="current-password"
             required
             autofocus
@@ -74,20 +80,20 @@ async function onSubmit() {
         </div>
         <div class="form-row">
           <label for="new">New password</label>
-          <input
+          <PasswordInput
             id="new"
+            ref="newField"
             v-model="newPassword"
-            type="password"
             autocomplete="new-password"
             required
           />
         </div>
         <div class="form-row">
           <label for="conf">Confirm new password</label>
-          <input
+          <PasswordInput
             id="conf"
+            ref="confField"
             v-model="confirmPassword"
-            type="password"
             autocomplete="new-password"
             required
           />

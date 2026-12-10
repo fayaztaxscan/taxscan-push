@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue';
 import { loginRefusalMessage, safeRedirectTo } from './ssoView';
+import { doorError, postJson } from './emailSignIn';
 
 export type UserSummary = {
   id: string;
@@ -86,14 +87,47 @@ export function useAuth() {
     if (!res.ok) {
       throw new AuthError(res.status, 'Login failed. Please try again.');
     }
-    const data = (await res.json()) as { user: UserSummary };
-    user.value = data.user;
+    await finishSignIn(((await res.json()) as { user: UserSummary }).user);
+  }
+
+  /**
+   * The end of every sign-in that sets the session cookie (password, emailed code, reset link): remember the user, then read /me once.
+   * POST /api/auth/login answers { id, email, role } only: no feature switches. Reading /me lets the menu (SOCIAL) and the
+   * /whatsapp + /linkedin route guards see them without a reload. If /me fails, keep the answer's user: the menu just lacks SOCIAL
+   * (as before), and nothing is shown to the user.
+   */
+  async function finishSignIn(signedIn: UserSummary): Promise<void> {
+    user.value = signedIn;
     ready.value = true;
-    // POST /api/auth/login answers { id, email, role } only: no feature switches. Read /me once so the menu (SOCIAL) and the
-    // /whatsapp + /linkedin route guards see them without a reload. If /me fails, keep the login's user: the menu just lacks
-    // SOCIAL (as before), and nothing is shown to the user.
     const me = await readMe();
     if (me) user.value = me;
+  }
+
+  /**
+   * "Email me a code": the second step. 200 opens a session exactly like /login (same body, same cookie). A refusal throws AuthError
+   * carrying the server's own sentence (the same one for a wrong, expired, used or locked code; a limit; a CMS-deactivated account).
+   */
+  async function verifyEmailCode(email: string, code: string): Promise<void> {
+    const a = await postJson('/api/auth/email-code/verify', { email, code });
+    if (a.status !== 200) {
+      const e = doorError(a, "That code didn't work. Check it or send a new one.");
+      throw new AuthError(e.status, e.message);
+    }
+    await finishSignIn((a.body as { user: UserSummary }).user);
+  }
+
+  /**
+   * "Forgot password?": set the new password from the emailed link. 200 = the password is set, every older session is gone, and a fresh
+   * session cookie is on this response, so this is a sign-in. A refusal throws AuthError with the server's sentence and its status
+   * (400 password rule: the link stays usable; 404 / 410: the link is finished).
+   */
+  async function resetPassword(token: string, password: string): Promise<void> {
+    const a = await postJson('/api/auth/reset-password', { token, password });
+    if (a.status !== 200) {
+      const e = doorError(a, 'Could not set the new password. Please try again.');
+      throw new AuthError(e.status, e.message);
+    }
+    await finishSignIn((a.body as { user: UserSummary }).user);
   }
 
   /**
@@ -204,6 +238,8 @@ export function useAuth() {
     ready,
     checkSession,
     login,
+    verifyEmailCode,
+    resetPassword,
     logout,
     changePassword,
     fetchInvite,
