@@ -8,7 +8,6 @@
  * asked for changes NOTHING; one log line, and the next tick asks again. Single-flight. No request at all when nobody qualifies.
  */
 
-import cron from 'node-cron';
 import { prisma } from '../../lib/prisma';
 import { env } from '../../lib/env';
 import { recordAudit } from '../../lib/audit';
@@ -16,6 +15,7 @@ import { revokeAllSessionsForUser } from '../../lib/sessions';
 import { safeErrorLog } from '../../lib/httpErrors';
 import { fetchStatus } from './provider';
 import { sweepSsoAttempts } from './flow';
+import { scheduleCron } from '../../lib/lifecycle';
 
 export const STATUS_BATCH = 100;
 /** 20 requests a minute is the CMS's limit per client; one call every 3.1 s stays under it. */
@@ -100,7 +100,7 @@ export async function runSsoStatusCheck(
 /** Starts the 10-minute check (and the sweep of expired sign-in attempts) when SSO is on; nothing is scheduled while it is off. */
 export function startSsoStatusJob(): void {
   if (env.sso.mode === 'off') return;
-  cron.schedule(
+  scheduleCron(
     STATUS_CRON,
     async () => {
       try {

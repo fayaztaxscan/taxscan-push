@@ -1,4 +1,3 @@
-import cron from 'node-cron';
 import { prisma } from '../../lib/prisma';
 import { env } from '../../lib/env';
 import { safeErrorLog } from '../../lib/httpErrors';
@@ -6,6 +5,7 @@ import { isQuietHours } from '../../lib/quietHours';
 import { DEFAULT_NOTIFICATION_BADGE, DEFAULT_NOTIFICATION_ICON } from '../send';
 import { activeStaffDevices, pushToStaffDevice, staffPushTransport, type StaffPushTransport } from '../staffPush';
 import { getQueue, istDay, istDayBounds, type QueueRow } from './queue';
+import { scheduleCron } from '../../lib/lifecycle';
 
 /**
  * The WhatsApp "posts waiting" nudge (brief 2026-11-02-social-menu-channels-nudge; worded for every push by brief 2026-11-09-small-fixes).
@@ -149,7 +149,7 @@ export function startWhatsAppNudge(): void {
     console.error('[whatsapp-nudge] refusing to start: WHATSAPP_QUEUE_ENABLED is off (there is no queue to nudge about)');
     return;
   }
-  cron.schedule('*/5 * * * *', async () => {
+  scheduleCron('*/5 * * * *', async () => {
     if (ticking) return;
     ticking = true;
     try {

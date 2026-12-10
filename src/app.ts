@@ -28,6 +28,7 @@ import { createSocialPagesRouter, type SocialPagesRouterOptions } from './routes
 import { createTodayRouter, type TodayRouterOptions } from './routes/today';
 import { env } from './lib/env';
 import { appErrorHandler } from './lib/httpErrors';
+import { requestTracker } from './lib/lifecycle';
 import { requireBearerOrUser } from './lib/auth';
 import type { Sender } from './services/send';
 import type { EmailSender } from './lib/email';
@@ -77,6 +78,10 @@ export type CreateAppOptions = {
 
 export function createApp(opts: CreateAppOptions = {}): Express {
   const app = express();
+
+  // Counts requests in flight (the shutdown waits for them) and adds `Connection: close` once a shutdown has begun. First, so every
+  // request is counted, including the ones helmet or CORS answer.
+  app.use(requestTracker());
 
   // helmet: HSTS + X-Content-Type-Options + X-Frame-Options + Referrer-Policy +
   // a handful of other defaults. CSP is disabled because the demo page

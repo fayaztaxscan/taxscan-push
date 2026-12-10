@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import { canonicalIp } from './clientIp';
+import { parseShutdownGraceMs } from './shutdown';
 
 dotenv.config();
 
@@ -771,6 +772,8 @@ export function ssoBootLine(sso: Pick<SsoEnv, 'mode' | 'requested' | 'off' | 'is
 
 export const env = {
   port: Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 3000,
+  // How long a SIGTERM waits for requests and job runs before cutting them (src/lib/shutdown.ts). Default 25 000; railway waits 30 s.
+  shutdownGraceMs: parseShutdownGraceMs(process.env.SHUTDOWN_GRACE_MS),
   nodeEnv: process.env.NODE_ENV ?? 'development',
   allowedOrigins,
   adminToken: process.env.ADMIN_TOKEN ?? '',

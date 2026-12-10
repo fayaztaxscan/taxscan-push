@@ -9,6 +9,7 @@ import { istDateKey } from '../reports';
 import { raiseAudienceAlert, sendAudienceAlerts, type AudienceAlertDeps } from '../audience/alerts';
 import { CmsPullError } from '../audience/cmsClient';
 import { createViewsClient, type CmsViewsClient, type ViewRow } from './client';
+import { scheduleCron } from '../../lib/lifecycle';
 
 /**
  * The Feed 2 sync (brief 2026-10-29-cms-reads): mirrors the CMS's per-article, per-IST-day views into
@@ -157,7 +158,7 @@ export async function runViewsSync(deps: ViewsSyncDeps = {}): Promise<ViewsSyncR
 let started = false;
 
 /** Boot: `[cms-views] disabled …` while off; the 2-hourly cron (IST) when on. */
-export function startCmsViewsSync(cfg: ReadsEnv = env.cmsViews, schedule: typeof cron.schedule = cron.schedule): void {
+export function startCmsViewsSync(cfg: ReadsEnv = env.cmsViews, schedule: typeof scheduleCron = scheduleCron): void {
   if (!cfg.enabled) {
     // eslint-disable-next-line no-console
     console.log('[cms-views] disabled (set CMS_VIEWS_ENABLED=true to start)');
@@ -175,7 +176,7 @@ export function startCmsViewsSync(cfg: ReadsEnv = env.cmsViews, schedule: typeof
   }
   if (started) return;
   started = true;
-  schedule(cfg.cron, () => void runViewsSync().catch(() => undefined), { timezone: env.rss.tz });
+  schedule(cfg.cron, () => runViewsSync().catch(() => undefined), { timezone: env.rss.tz });
   // eslint-disable-next-line no-console
   console.log(`[cms-views] scheduled cron="${cfg.cron}" tz=${env.rss.tz} window=today-${ROUTINE_LOOKBACK_DAYS}..today reads=${cfg.source}`);
 }

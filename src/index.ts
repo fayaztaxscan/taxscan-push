@@ -41,6 +41,8 @@ import { createMockDigestSender } from './services/digest/mockSender';
 import { mockSendersEnabled } from './lib/mockSenderGuard';
 import { setStaffPushTransport } from './services/staffPush';
 import { safeErrorLog } from './lib/httpErrors';
+import { prisma } from './lib/prisma';
+import { installShutdown } from './lib/shutdown';
 import type { Sender } from './services/send';
 
 // When E2E_MOCK_SENDER=true, swap web-push for an in-memory success sender so
@@ -69,11 +71,13 @@ const app = createApp({
   ...(mockDigestSender ? { digest: { sender: mockDigestSender } } : {}),
 });
 
-app.listen(env.port, () => {
+const server = app.listen(env.port, () => {
   // eslint-disable-next-line no-console
   console.log(
     `taxscan-push listening on http://localhost:${env.port}${mockSender ? ' [MOCK SENDER]' : ''}`,
   );
+  // eslint-disable-next-line no-console
+  console.log(`[shutdown] armed grace_ms=${env.shutdownGraceMs} (SIGTERM / SIGINT: drain, stop the schedulers, close the database, exit 0)`);
   startPoller();
   startSweeper();
   startPacer();
@@ -114,3 +118,8 @@ app.listen(env.port, () => {
   // eslint-disable-next-line no-console
   console.log(socialAnyLinkBootLine());
 });
+
+// Graceful shutdown (brief 2026-12-10-graceful-shutdown): registered the moment the socket is bound, before the schedulers start, so a
+// SIGTERM during boot is handled too. Railway sends SIGTERM at the end of a release and SIGKILL after RAILWAY_DEPLOYMENT_DRAINING_SECONDS
+// (30), so the 25 s grace fits inside it.
+installShutdown({ server, graceMs: env.shutdownGraceMs, disconnect: () => prisma.$disconnect(), exit: (code) => process.exit(code) });
