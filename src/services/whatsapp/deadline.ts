@@ -30,33 +30,43 @@ export type RunListOptions<T> = {
   slowMs?: number;
   /** How many rows the answer carries, for the log line. */
   rowsOf?: (result: T) => number;
+  /** The clock in milliseconds (default `Date.now`); tests hand in their own to prove the deadline and the rejection agree. */
+  now?: () => number;
 };
 
 export async function runList<T>(label: ListLabel, fn: (deadline: Deadline) => Promise<T>, o: RunListOptions<T> = {}): Promise<T> {
   const ms = o.deadlineMs ?? LIST_DEADLINE_MS;
   const slowMs = o.slowMs ?? SLOW_LIST_LOG_MS;
-  const t0 = Date.now();
+  const now = o.now ?? Date.now;
+  const t0 = now();
+  // The timer and the clock are two clocks: a timer can fire a millisecond before `Date.now() - t0` reaches `ms` (timer granularity, a
+  // busy machine). So the step that rejects ALSO marks the deadline expired, and `expired` / `check()` read that mark or the clock:
+  // the answer "list_slow" and "stop starting new work" can never disagree (release check 48551120789 caught them disagreeing).
+  let timedOut = false;
   const deadline: Deadline = {
     get expired() {
-      return Date.now() - t0 >= ms;
+      return timedOut || now() - t0 >= ms;
     },
     check() {
-      if (Date.now() - t0 >= ms) throw new ListSlowError();
+      if (timedOut || now() - t0 >= ms) throw new ListSlowError();
     },
   };
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new ListSlowError()), ms);
+    timer = setTimeout(() => {
+      timedOut = true;
+      reject(new ListSlowError());
+    }, ms);
   });
   try {
     const result = await Promise.race([fn(deadline), timeout]);
-    const took = Date.now() - t0;
+    const took = now() - t0;
     // eslint-disable-next-line no-console
     if (took > slowMs) console.log(`[whatsapp] slow list=${label} ms=${took} rows=${o.rowsOf ? o.rowsOf(result) : 0}`);
     return result;
   } catch (err) {
     // eslint-disable-next-line no-console
-    if (err instanceof ListSlowError) console.log(`[whatsapp] slow list=${label} ms=${Date.now() - t0} rows=n/a timed_out=1`);
+    if (err instanceof ListSlowError) console.log(`[whatsapp] slow list=${label} ms=${now() - t0} rows=n/a timed_out=1`);
     throw err;
   } finally {
     if (timer) clearTimeout(timer);
