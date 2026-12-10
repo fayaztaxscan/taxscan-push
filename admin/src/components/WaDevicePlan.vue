@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { useApi } from '../composables/useApi';
+import { LIST_REQUEST, useApi } from '../composables/useApi';
 import { useAuth } from '../composables/useAuth';
 import ConfirmPush from './ConfirmPush.vue';
 import {
@@ -48,7 +48,7 @@ async function loadPlan(): Promise<void> {
   loading.value = true;
   error.value = null;
   try {
-    const data = await api.get<PlanOverview>(`${base}/plan?day=${dayKey.value}`);
+    const data = await api.get<PlanOverview>(`${base}/plan?day=${dayKey.value}`, LIST_REQUEST);
     plan.value = data;
     for (const d of data.devices) drafts[d.device.id] = { note: d.note ?? '', copyAll: false };
     for (const k of Object.keys(cardNotice)) delete cardNotice[k];

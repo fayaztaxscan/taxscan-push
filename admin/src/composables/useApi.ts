@@ -55,6 +55,8 @@ export const SEND_OUTCOME_UNKNOWN_MESSAGE =
 export type RequestOptions = {
   /** Per-attempt timeout; defaults to 15 s. */
   timeoutMs?: number;
+  /** How many times a read (GET/HEAD) is retried after a network failure, timeout or 502/503/504; defaults to 2 (3 attempts). */
+  maxRetries?: number;
   /** Replaces the generic outcome-unknown text for this write. */
   unknownMessage?: string;
 };
@@ -64,6 +66,13 @@ export const PUSH_REQUEST: RequestOptions = {
   timeoutMs: DISPATCH_TIMEOUT_MS,
   unknownMessage: SEND_OUTCOME_UNKNOWN_MESSAGE,
 };
+
+/**
+ * Options for the WhatsApp list reads (Channel, Premium Group, device lists, Plan). The server gives a slow list up after 15 s and
+ * answers 503 `list_slow`, so the client waits a little longer than that (the server's answer must arrive first, not our own abort)
+ * and retries ONCE at most: a slow list was worth one more try, never three (2 × 20 s + a pause, not 45 s of silence).
+ */
+export const LIST_REQUEST: RequestOptions = { timeoutMs: 20_000, maxRetries: 1 };
 const BACKOFF_MS = [500, 1500];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -92,6 +101,7 @@ export function useApi() {
     opts: RequestOptions = {},
   ): Promise<T> {
     const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
+    const maxRetries = opts.maxRetries ?? MAX_RETRIES;
     const unknownMessage = opts.unknownMessage ?? OUTCOME_UNKNOWN_MESSAGE;
     const method = (init.method ?? 'GET').toUpperCase();
     // Only reads are safe to auto-retry; never replay a POST/PATCH/DELETE.
@@ -119,7 +129,7 @@ export function useApi() {
         clearTimeout(timer);
         // Timeout (AbortError) or network failure (offline, DNS, dropped conn).
         const timedOut = cause instanceof DOMException && cause.name === 'AbortError';
-        if (idempotent && attempt < MAX_RETRIES) {
+        if (idempotent && attempt < maxRetries) {
           await sleep(BACKOFF_MS[attempt] ?? 1500);
           attempt += 1;
           continue;
@@ -148,7 +158,7 @@ export function useApi() {
       }
 
       // Transient upstream error (cold start / deploy window): retry a read.
-      if (RETRY_STATUSES.has(res.status) && idempotent && attempt < MAX_RETRIES) {
+      if (RETRY_STATUSES.has(res.status) && idempotent && attempt < maxRetries) {
         await sleep(BACKOFF_MS[attempt] ?? 1500);
         attempt += 1;
         continue;
@@ -173,7 +183,7 @@ export function useApi() {
   }
 
   return {
-    get: <T = unknown>(path: string) => request<T>(path),
+    get: <T = unknown>(path: string, opts?: RequestOptions) => request<T>(path, {}, opts),
     post: <T = unknown>(path: string, body: unknown, opts?: RequestOptions) =>
       request<T>(path, { method: 'POST', body: JSON.stringify(body) }, opts),
     put: <T = unknown>(path: string, body: unknown) =>

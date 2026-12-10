@@ -6,6 +6,7 @@ import { buildPushPostText, pushKindOf } from './pushText';
 import { isPublicArticleCampaign } from '../social/publicCampaign';
 import { isAllPushesCampaign, PUSH_KEY_PREFIX, pushKey } from '../social/allPushes';
 import { COMPOSE_SKIP, WHATSAPP_SKIP_KEY, isComposeSkipped } from '../social/pages';
+import type { Deadline } from './deadline';
 
 /**
  * EVERY PUSH GETS A ROW (brief 2026-11-05-whatsapp-every-push). Once WHATSAPP_ALL_PUSHES_FROM is set, a push at or after that time is
@@ -14,7 +15,11 @@ import { COMPOSE_SKIP, WHATSAPP_SKIP_KEY, isComposeSkipped } from '../social/pag
  * article, on the day of its first push) for good, so switching on never lists the past. Unset or invalid = today's rule for everything.
  * The tests inject the time; production reads `env.whatsapp.allPushesFrom`.
  */
-export type QueueOpts = { allPushesFrom?: Date | null };
+export type QueueOpts = {
+  allPushesFrom?: Date | null;
+  /** The list's time limit (brief 2026-12-10-whatsapp-lists-speed): read between database rounds so a list that is already late stops. */
+  deadline?: Deadline;
+};
 const fromOf = (o: QueueOpts): Date | null => (o.allPushesFrom !== undefined ? o.allPushesFrom : env.whatsapp.allPushesFrom);
 
 /** The one boot line: the all-pushes rule is on (with its time) or off and why, in fixed words naming the variable, never its value. */
@@ -140,6 +145,7 @@ export async function getQueue(portal: string, day: string, opts: QueueOpts = {}
     }
   }
   const inDay = [...byKey.entries()].filter(([, e]) => e.first.lastSentAt! >= start && e.first.lastSentAt! < end);
+  opts.deadline?.check();
   const pushKeys = pushes.map((c) => pushKey({ id: c.id, lastSentAt: c.lastSentAt! }));
   const keys = [...inDay.map(([k]) => k), ...pushKeys];
   const marks = keys.length
@@ -151,6 +157,7 @@ export async function getQueue(portal: string, day: string, opts: QueueOpts = {}
   const markOf = new Map(marks.map((m) => [m.articleKey, m]));
   // Follow-up care (as the LinkedIn / Facebook workers): an article any of whose pushes was marked under the all-pushes rule was HANDLED
   // there. If the time is later removed or moved on, today's rule must not list it as waiting again: such a row shows that mark.
+  opts.deadline?.check();
   const groupIds = inDay.flatMap(([, e]) => e.ids);
   const viaPush = groupIds.length
     ? await prisma.whatsAppPost.findMany({

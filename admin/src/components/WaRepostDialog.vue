@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useApi } from '../composables/useApi';
+import { LIST_REQUEST, useApi } from '../composables/useApi';
 import {
   deviceErrorMessage,
   errorCode,
@@ -38,7 +38,7 @@ const prepared = ref(false);
 
 onMounted(async () => {
   await Promise.all([
-    api.get<PlanOverview>(`${base}/plan`).then(
+    api.get<PlanOverview>(`${base}/plan`, LIST_REQUEST).then(
       (p) => (devices.value = p.devices.map((d) => d.device)),
       (e) => (prepError.value = deviceErrorMessage(e, 'Could not load the devices.')),
     ),

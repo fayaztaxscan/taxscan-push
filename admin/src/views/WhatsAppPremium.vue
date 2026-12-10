@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import { useApi, type ApiError, type RequestOptions } from '../composables/useApi';
+import { LIST_REQUEST, useApi, type ApiError, type RequestOptions } from '../composables/useApi';
+import { listSlowMessage } from '../composables/listSlow';
 import { rowChips, type PromoCard } from '../composables/deviceView';
 import WaAdCard from '../components/WaAdCard.vue';
 
@@ -153,7 +154,7 @@ async function load(quiet = false): Promise<boolean> {
     notice.value = null;
   }
   try {
-    const data = await api.get<ListResponse>('/api/whatsapp/premium');
+    const data = await api.get<ListResponse>('/api/whatsapp/premium', LIST_REQUEST);
     if (seq !== loadSeq) return true;
     const anchor = scrollAnchor();
     rows.value = data.rows;
@@ -167,7 +168,8 @@ async function load(quiet = false): Promise<boolean> {
     return true;
   } catch (e) {
     if (seq === loadSeq) {
-      const why = (e as ApiError)?.status === 404 ? 'The WhatsApp Premium Group list is switched off.' : (e as Error)?.message ?? 'Request failed';
+      const why =
+        (e as ApiError)?.status === 404 ? 'The WhatsApp Premium Group list is switched off.' : listSlowMessage(e) ?? (e as Error)?.message ?? 'Request failed';
       loadProblem.value = why;
     }
     return false;

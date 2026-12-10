@@ -5,7 +5,7 @@ import { isPublicArticleCampaign } from '../social/publicCampaign';
 import { articleContentOf, cleanHeadline } from './postText';
 import { WHATSAPP_PREMIUM_SKIP_KEY } from '../social/pages';
 import { PUSH_KEY_PREFIX } from '../social/allPushes';
-import { PREMIUM_ARTICLES_PER_AD, buildPromoCard, promoImageUrls, promoText, type PromoRowLite } from './promos';
+import { PREMIUM_ARTICLES_PER_AD, buildPromoCard, promoImageUrls, promoTexts, type PromoRowLite } from './promos';
 import { isPromoKind, listPushRows, skippedOn } from './pushRows';
 import { istDay, istDayBounds, istTime, type QueueOpts } from './queue';
 import { lastAgainPostedOf, openAgainOf } from './promoAgain';
@@ -110,9 +110,12 @@ async function listArticles(portal: string, now: Date): Promise<Article[]> {
 /** The promos pushed in the window that were not unticked for Premium on Compose, newest first, each with its tracked-link post. */
 async function listPromoArticles(portal: string, now: Date, opts: QueueOpts): Promise<Article[]> {
   const out: Article[] = [];
-  for (const r of await listPushRows(portal, now, opts)) {
-    if (!isPromoKind(r.kind) || skippedOn(r, WHATSAPP_PREMIUM_SKIP_KEY)) continue;
-    const text = await promoText({ id: r.campaignId, title: r.headline, url: r.url }, { kind: 'premium' });
+  const promos = (await listPushRows(portal, now, opts)).filter((r) => isPromoKind(r.kind) && !skippedOn(r, WHATSAPP_PREMIUM_SKIP_KEY));
+  opts.deadline?.check();
+  // every missing tracked link is made in ONE batch, not one round trip per promo (brief 2026-12-10-whatsapp-lists-speed)
+  const texts = await promoTexts(promos.map((r) => ({ id: r.campaignId, title: r.headline, url: r.url })), { kind: 'premium' }, opts.deadline?.check);
+  for (const r of promos) {
+    const text = texts.get(r.campaignId);
     if (!text) continue;
     out.push({ key: r.key, campaignId: r.campaignId, capturedAt: r.pushedAt, headline: r.headline, category: null, text, ad: true, kind: r.kind as 'course' | 'product' | 'page' });
   }
@@ -142,12 +145,24 @@ async function articlesSinceAd(now: Date): Promise<number> {
 
 export async function getPremiumList(portal: string, now: Date, opts: QueueOpts = {}): Promise<PremiumResult> {
   const articles = await listAll(portal, now, opts);
-  const marks = articles.length
-    ? await prisma.whatsAppGroupPost.findMany({
-        where: { articleKey: { in: articles.map((a) => a.key) } },
-        include: { actedBy: { select: { id: true, email: true } } },
-      })
-    : [];
+  opts.deadline?.check();
+  // The follow-up reads do not depend on each other, so they go out together (brief 2026-12-10-whatsapp-lists-speed): the marks of the listed articles, the
+  // open "again" request (and its picture), today's article count, the last repeat posted, and the pictures of the listed promos.
+  const premiumRef = { kind: 'premium' } as const;
+  const promoIds = articles.filter((a) => a.ad).map((a) => a.campaignId);
+  const [marks, againPair, sinceAd, lastAgain, promoImages] = await Promise.all([
+    articles.length
+      ? prisma.whatsAppGroupPost.findMany({
+          where: { articleKey: { in: articles.map((a) => a.key) } },
+          include: { actedBy: { select: { id: true, email: true } } },
+        })
+      : Promise.resolve([]),
+    openAgainOf(premiumRef, now, opts.deadline?.check).then(async (g) => ({ again: g, images: g ? await promoImageUrls([g.campaignId]) : new Map<string, string>() })),
+    articlesSinceAd(now),
+    lastAgainPostedOf(premiumRef, now, opts.deadline?.check),
+    promoImageUrls(promoIds),
+  ]);
+  const { again } = againPair;
   const markOf = new Map(marks.map((m) => [m.articleKey, m]));
   const rows: PremiumRow[] = articles.map((a) => {
     const m = markOf.get(a.key);
@@ -168,7 +183,6 @@ export async function getPremiumList(portal: string, now: Date, opts: QueueOpts 
   });
   const pair = rows.filter((r) => r.status === 'TODO' && !r.ad).slice(0, 2); // articles only: an ad is posted on its own, from the ad card
   const n = (s: PremiumStatus) => rows.filter((r) => r.status === s).length;
-  const again = await openAgainOf({ kind: 'premium' }, now);
   const promos: PromoRowLite[] = rows
     .filter((r) => r.ad)
     .map((r) => ({ key: r.articleKey, campaignId: r.campaignId, headline: r.headline, kind: r.kind!, pushedAt: r.capturedAt, pushedTime: r.capturedTime, status: r.status, text: r.text, actedAt: r.actedAt }));
@@ -178,11 +192,11 @@ export async function getPremiumList(portal: string, now: Date, opts: QueueOpts 
     counts: { todo: n('TODO'), posted: n('POSTED'), skipped: n('SKIPPED'), all: rows.length },
     adCard: buildPromoCard({
       promos,
-      images: await promoImageUrls([...promos.map((p) => p.campaignId), ...(again ? [again.campaignId] : [])]),
+      images: new Map([...promoImages, ...againPair.images]),
       articlesPerAd: PREMIUM_ARTICLES_PER_AD,
-      articlesSinceAd: await articlesSinceAd(now),
+      articlesSinceAd: sinceAd,
       again,
-      lastAgain: await lastAgainPostedOf({ kind: 'premium' }, now),
+      lastAgain,
     }),
   };
 }
