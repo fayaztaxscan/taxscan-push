@@ -189,7 +189,7 @@ async function alertAdmins(page: string, status: number | null, d: WorkerDeps, n
     const to = await (d.recipients ?? defaultRecipients)();
     const send = d.emailSender ?? defaultEmailSender;
     const subject = `LinkedIn posting stopped — the ${page} page token was rejected`;
-    const lead = `Taxscan Push could not post to the ${page} LinkedIn page: LinkedIn answered ${status ?? 'an authorisation error'} (the access token expired, was revoked or lacks permission).`;
+    const lead = `Taxscan Reach could not post to the ${page} LinkedIn page: LinkedIn answered ${status ?? 'an authorisation error'} (the access token expired, was revoked or lacks permission).`;
     const kept = 'Articles pushed meanwhile are kept: they post once posting resumes.';
     const screen = `The LinkedIn screen in the admin shows this notice too. (${now.toISOString()})`;
     // A page that posts with ANOTHER page's token (Academy → Taxscan) has no token variable of its own: say which one to change, and

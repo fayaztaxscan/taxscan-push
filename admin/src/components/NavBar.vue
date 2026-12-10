@@ -90,7 +90,7 @@ async function onLogout() {
 <template>
   <header class="nav-shell">
     <nav class="nav" aria-label="Main">
-      <span class="brand">Taxscan Push</span>
+      <span class="brand">Taxscan Reach</span>
 
       <!-- Laptops and tablets: sections on the left, who you are + menus on the right. -->
       <div v-if="!isPhone" class="nav-menu">

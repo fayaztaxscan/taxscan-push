@@ -1,7 +1,7 @@
 {
-  "name": "Taxscan Push",
-  "short_name": "Taxscan Push",
-  "description": "Taxscan Push admin. Added to the Home Screen, it can show the digest approval notifications on an iPhone or iPad.",
+  "name": "Taxscan Reach",
+  "short_name": "Taxscan Reach",
+  "description": "Taxscan Reach admin. Added to the Home Screen, it can show the digest approval notifications on an iPhone or iPad.",
   "start_url": "/admin/digests",
   "scope": "/admin/",
   "display": "standalone",

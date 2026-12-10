@@ -573,7 +573,7 @@ describe('5. a login error stops its OWN page only', () => {
     script = only(ORG_AC, auth403);
     await runLinkedInTick(deps());
     const text = mails[0].text;
-    expect(text).toContain(`Taxscan Push could not post to the ${PAGE_AC} LinkedIn page: LinkedIn answered 403`);
+    expect(text).toContain(`Taxscan Reach could not post to the ${PAGE_AC} LinkedIn page: LinkedIn answered 403`);
     expect(text).toContain(`The ${PAGE_AC} page posts with the same LinkedIn token as the ${PAGE} page`);
     expect(text).toContain(`LINKEDIN_${PAGE.toUpperCase()}_ACCESS_TOKEN`);
     expect(text).not.toContain(`LINKEDIN_${PAGE_AC.toUpperCase()}_ACCESS_TOKEN`);
@@ -597,7 +597,7 @@ describe('5. a login error stops its OWN page only', () => {
     await runLinkedInTick(deps());
     const m = mails.find((x) => x.subject.includes(`the ${PAGE} page`))!;
     expect(m.text).toBe(
-      `Taxscan Push could not post to the ${PAGE} LinkedIn page: LinkedIn answered 401 (the access token expired, was revoked or lacks permission).\n\n` +
+      `Taxscan Reach could not post to the ${PAGE} LinkedIn page: LinkedIn answered 401 (the access token expired, was revoked or lacks permission).\n\n` +
         `No further posts are attempted for this page until a new token is set in Railway (LINKEDIN_${PAGE.toUpperCase()}_ACCESS_TOKEN) or the app restarts. Articles pushed meanwhile are kept: they post once posting resumes.\n\n` +
         `The LinkedIn screen in the admin shows this notice too. (${NOW.toISOString()})`,
     );

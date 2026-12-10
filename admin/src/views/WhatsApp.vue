@@ -235,7 +235,7 @@ onBeforeUnmount(() => {
 <template>
   <main class="page page-wide">
     <div class="toolbar">
-      <h1 class="section-title" style="margin: 0">WhatsApp channel</h1>
+      <h1 class="section-title" style="margin: 0">WhatsApp Channel</h1>
       <button class="btn" :disabled="loading" @click="load">{{ loading ? 'Loading…' : 'Refresh' }}</button>
     </div>
     <p class="muted wa-rule" style="font-size: 13px; margin: 4px 0 12px">

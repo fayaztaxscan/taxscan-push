@@ -157,7 +157,7 @@ async function load(quiet = false): Promise<boolean> {
     return true;
   } catch (e) {
     if (seq === loadSeq) {
-      const why = (e as ApiError)?.status === 404 ? 'The Premium group list is switched off.' : (e as Error)?.message ?? 'Request failed';
+      const why = (e as ApiError)?.status === 404 ? 'The WhatsApp Premium Group list is switched off.' : (e as Error)?.message ?? 'Request failed';
       loadProblem.value = why;
     }
     return false;
@@ -440,7 +440,7 @@ onBeforeUnmount(() => {
 <template>
   <main class="page page-wide">
     <div class="toolbar">
-      <h1 class="section-title" style="margin: 0">WhatsApp · Premium group</h1>
+      <h1 class="section-title" style="margin: 0">WhatsApp Premium Group</h1>
       <div class="wa-refresh">
         <span v-if="updatedAt" class="muted">Updated {{ updatedLabel }}</span>
         <button type="button" class="btn" :disabled="loading || marking > 0" @click="load()">

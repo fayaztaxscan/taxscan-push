@@ -46,7 +46,7 @@ onMounted(refresh);
           <p class="sp-state"><span class="status-pill inactive">Add to Home Screen first</span></p>
           <p class="muted sp-help">
             On an iPhone or iPad, notifications work only from the Home Screen: in Safari tap Share → Add to Home
-            Screen, open Taxscan Push from the Home Screen, sign in, and come back here (iOS 16.4 or later).
+            Screen, open Taxscan Reach from the Home Screen, sign in, and come back here (iOS 16.4 or later).
           </p>
         </template>
 

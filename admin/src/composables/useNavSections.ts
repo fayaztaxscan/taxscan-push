@@ -41,8 +41,8 @@ export const NAV_SECTION_DEFS: NavSectionDef[] = [
     key: 'social',
     label: 'Social',
     tabs: [
-      { to: '/whatsapp', label: 'WhatsApp', feature: 'whatsappQueue' },
-      { to: '/whatsapp-premium', label: 'Premium group', feature: 'whatsappPremium' },
+      { to: '/whatsapp', label: 'WhatsApp Channel', feature: 'whatsappQueue' },
+      { to: '/whatsapp-premium', label: 'WhatsApp Premium Group', feature: 'whatsappPremium' },
       { to: '/linkedin', label: 'LinkedIn', feature: 'linkedinPosting' },
       { to: '/facebook', label: 'Facebook', feature: 'facebookPosting' },
       { to: '/telegram', label: 'Telegram', feature: 'telegramPosting' },

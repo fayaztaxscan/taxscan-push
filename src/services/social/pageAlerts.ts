@@ -45,7 +45,7 @@ export function alertEmail(s: PageStatus, now: Date): { subject: string; text: s
     return {
       subject: `${label}: posting is held (LinkedIn's daily limit for this page)`,
       text:
-        `LinkedIn refused new posts for the ${label} page ("Organization post creation limit reached"), so Taxscan Push has stopped asking for it.\n\n` +
+        `LinkedIn refused new posts for the ${label} page ("Organization post creation limit reached"), so Taxscan Reach has stopped asking for it.\n\n` +
         `Held since ${since}${s.resumesAt ? `; it posts again from ${istClock(new Date(s.resumesAt), now)}` : ''}. Every push in between is skipped on this page and is NOT posted later; the other pages are not affected.\n\n` +
         `Nothing is broken and nothing needs fixing. If this happens every day, the page is being given more posts than LinkedIn allows it: you can Pause it from its Social screen so pushes are skipped on purpose. ${where} to see the skipped rows.`,
     };

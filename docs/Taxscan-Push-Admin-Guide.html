@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Taxscan Push — Admin User Guide</title>
+<title>Taxscan Reach — Admin User Guide</title>
 <style>
   @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
   * { box-sizing: border-box; }
@@ -87,7 +87,7 @@
 <!-- COVER -->
 <div class="cover">
   <div class="cover-band">
-    <p class="kicker">Taxscan Push · Notification Platform</p>
+    <p class="kicker">Taxscan Reach · Notification Platform</p>
     <h1>Admin User Guide</h1>
     <p class="sub">How to run, read, and get the most out of your web-push notification system.</p>
   </div>
@@ -105,7 +105,8 @@
   </div>
   <div class="cover-meta">
     Admin URL: <strong>https://push.taxscan.in/admin/</strong> &nbsp;·&nbsp; Audience: editors &amp; administrators
-    &nbsp;·&nbsp; Version 2.47 &nbsp;·&nbsp; Updated 3 December 2026
+    &nbsp;·&nbsp; Version 2.48 &nbsp;·&nbsp; Updated 10 December 2026
+    <br>Version 2.48: the app's new name, Taxscan Reach, and how the Home Screen icon picks it up (section 9); the WhatsApp tabs are now WhatsApp Channel and WhatsApp Premium Group.
   </div>
 </div>
 
@@ -137,7 +138,7 @@
 <!-- 1 -->
 <section style="margin-top:26px">
 <h2>1 &nbsp;What this tool is (in one minute)</h2>
-<p><strong>Taxscan Push</strong> sends short notifications straight to your readers' web browsers — even when
+<p><strong>Taxscan Reach</strong> sends short notifications straight to your readers' web browsers — even when
 they aren't on the Taxscan website — to tell them about important new updates. A reader "subscribes" once by
 clicking <em>Allow</em> on a prompt; after that, the notifications appear on their device.</p>
 <p>The platform does most of the work on its own:</p>
@@ -173,7 +174,7 @@ you want to. This guide shows you how.</p>
   The bar at the top lists the <strong>sections</strong>: <strong>Today</strong>, <strong>Push</strong>, <strong>Social</strong>,
   <strong>Email</strong> and <strong>Reports</strong>. Click a section and it opens <strong>the screen you used last in it</strong> (the first
   time: <em>Compose</em>, the first social channel, <em>Digests</em>). A second row of <strong>tabs</strong> just under the bar shows the screens
-  of the section you are in: <strong>Push</strong> (Compose, Review, Queue, Campaigns); <strong>Social</strong> (WhatsApp, LinkedIn, Facebook and
+  of the section you are in: <strong>Push</strong> (Compose, Review, Queue, Campaigns); <strong>Social</strong> (WhatsApp Channel, WhatsApp Premium Group, LinkedIn, Facebook and
   Telegram &mdash; each tab appears only when that channel is switched on, and the whole section is hidden when none is);
   <strong>Email</strong> (Digests, Ads, Templates). Today and Reports have no tabs. On the right, <strong>Account ▾</strong> holds your
   email and role, <strong>Guide</strong>, <strong>Change password</strong> and <strong>Log out</strong> (plus <strong>CMS sign-in</strong> once your
@@ -260,7 +261,7 @@ opens. The coloured edge on the left says who has to act:</p>
     <tr><td><span class="dot a"></span><strong>Amber</strong></td><td>It clears by itself; nothing to do yet.</td>
         <td>A LinkedIn page held by its daily limit until a given time; the digest retrying while Mailercloud is not answering.</td></tr>
     <tr><td><span class="dot" style="background:#0b2545"></span><strong>Navy</strong></td><td>Work is waiting for the team.</td>
-        <td>Articles in the Review queue; WhatsApp channel posts not marked yet and Premium group stories waiting; a check that could not be read (<em>"Couldn't check the digest. Open Digests."</em>).</td></tr>
+        <td>Articles in the Review queue; WhatsApp Channel posts not marked yet and WhatsApp Premium Group stories waiting; a check that could not be read (<em>"Couldn't check the digest. Open Digests."</em>).</td></tr>
     <tr><td><span class="dot" style="background:#cbd5e1"></span><strong>Grey</strong></td><td>A note.</td>
         <td>A social page an administrator paused. Publishers see the note only; administrators also get the button (Resume is on the page's screen).</td></tr>
   </tbody>
@@ -468,8 +469,8 @@ notification will look before sending it to anyone.</p>
   <tbody>
     <tr><td><strong>Queue</strong></td><td>Articles already approved to send, waiting their automatic slot — listed in the order they'll go out. Click <strong>Push now</strong> on any one, then confirm, to send it immediately instead of waiting its turn. At night (11 pm – 7 am) it only goes as Breaking. If the article has been deleted from the site, it is archived instead of sent.</td></tr>
     <tr><td><strong>Campaigns</strong></td><td>The full history of notifications sent, each with its reach, clicks, click-rate and <strong>how much the article was actually read</strong>. Sort by any column (e.g. <strong>Pushed</strong> to see the most recent sends). The <strong>Source</strong> column shows <strong>Manual</strong> (someone sent it by hand — Compose or <em>Push&nbsp;now</em> — with their name) or <strong>Automatic</strong> (the system sent it on the normal schedule), so a hand-pushed item is never mistaken for an automatic one. See the column guide below.</td></tr>
-    <tr><td><strong>WhatsApp</strong></td><td>Every pushed article as a ready-to-post WhatsApp message, with Copy, Share, Posted and Skip. See section 11.</td></tr>
-    <tr><td><strong>Premium group</strong></td><td>Every article captured in the last 48 hours as a ready-to-post WhatsApp message for the paid readers' groups, with <em>Copy next 2</em> and shared Posted / Skip marks. See section 11.</td></tr>
+    <tr><td><strong>WhatsApp Channel</strong></td><td>Every pushed article as a ready-to-post WhatsApp message, with Copy, Share, Posted and Skip. See section 11.</td></tr>
+    <tr><td><strong>WhatsApp Premium Group</strong></td><td>Every article captured in the last 48 hours as a ready-to-post WhatsApp message for the paid readers' groups, with <em>Copy next 2</em> and shared Posted / Skip marks. See section 11.</td></tr>
     <tr><td><strong>LinkedIn</strong></td><td>Whether each pushed article reached the Taxscan LinkedIn page, with Retry and Skip for a failed post. See section 12.</td></tr>
     <tr><td><strong>Facebook</strong></td><td>Whether each pushed article reached the Taxscan Facebook page (and the Shopscan and Academy pages, when they are in use), with Retry and Skip for a failed post, and (administrators) Check connection and Resume. See section 13.</td></tr>
     <tr><td><strong>Telegram</strong></td><td>Whether each push reached the Taxscan Telegram channel, with Retry and Skip for a failed post, and (administrators) Check connection and Resume. See section 14.</td></tr>
@@ -848,9 +849,14 @@ there is nothing to repeat.</p>
 </ol>
 <div class="box warn"><span class="box-t">iPhone and iPad: add it to the Home Screen first</span>
   Apple allows notifications only from the Home Screen (iOS 16.4 or later). In <strong>Safari</strong>, open
-  push.taxscan.in/admin, tap <strong>Share → Add to Home Screen</strong>, open <strong>Taxscan Push</strong> from the Home
+  push.taxscan.in/admin, tap <strong>Share → Add to Home Screen</strong>, open <strong>Taxscan Reach</strong> from the Home
   Screen, sign in, and tap <em>Notify me on this device</em> there. In Safari itself the screen shows this instruction
   instead of the button.</div>
+<div class="box info"><span class="box-t">The Home Screen name</span>
+  The app is called <strong>Taxscan Reach</strong>. On <strong>Android</strong> an icon you added earlier picks up the name by
+  itself within a day or two. On <strong>iPhone and iPad</strong> the name is fixed when you add the icon: delete the icon, add it
+  again from Safari as above, open it, sign in, and switch the digest alerts back on (<em>Notify me on this device</em>,
+  Digests card).</div>
 <p class="muted"><em>Blocked</em>: site settings → Notifications → Allow, then reload. On <strong>Users</strong>, admins
 can <strong>Remove devices</strong> (a lost phone); deactivating a user removes theirs. <em>The notification key has
 changed</em> (after a security key change): tap <strong>Notify me on this device</strong> again on each device. At most
@@ -1010,7 +1016,7 @@ you missed it</em>, and 3 ads). <strong>Activate</strong> stays greyed out while
 <!-- 11 -->
 <section class="page-break">
 <h2>11 &nbsp;The WhatsApp channel</h2>
-<p>The <strong>WhatsApp</strong> screen (menu: <strong>SOCIAL</strong>) lists every Taxscan article we pushed, in
+<p>The <strong>WhatsApp Channel</strong> screen (menu: <strong>SOCIAL</strong>) lists every Taxscan article we pushed, in
 the order it was pushed, each with a ready-made WhatsApp post: the headline in bold, one short line, and the link. A person
 posts it to the channel &mdash; nothing is sent to WhatsApp automatically. The screen appears only when an administrator has
 switched the feature on.</p>
@@ -1044,10 +1050,10 @@ page &mdash; is listed and posted like these; its WhatsApp row carries the label
   appear as waiting again. After a restore from backup, set it to the restore time first, because the Posted and Skipped marks are not in
   the backup.</div>
 <h3>Get notified on your phone</h3>
-<p>If an administrator has switched the nudge on, the WhatsApp screen shows a card, <em>Notify me on this device when articles
+<p>If an administrator has switched the nudge on, the WhatsApp Channel screen shows a card, <em>Notify me on this device when articles
 are waiting</em>. Tap <strong>Notify me on this device</strong> and then <strong>Allow</strong> when the browser asks; the card
 then says <strong>On for this device</strong>. <strong>Send a test</strong> shows what it looks like and <strong>Turn off</strong>
-stops it. Do this once on each phone or computer you want it on (iPhone and iPad: add Taxscan Push to the Home Screen first, as
+stops it. Do this once on each phone or computer you want it on (iPhone and iPad: add Taxscan Reach to the Home Screen first, as
 described in section 9). It is separate from the digest notifications: turning one off leaves the other as it was.</p>
 <p>The notification reads <em>&ldquo;WhatsApp: 3 posts waiting&rdquo;</em> (it counts every push, whatever its kind) with the newest waiting headline underneath;
 tapping it opens this screen. You get <strong>one notification at most every 10 minutes</strong>, a new one replaces the old one
@@ -1056,8 +1062,8 @@ announced once, at 7 am. Once everything is marked Posted or Skipped, no more no
 <div class="box warn"><span class="box-t">Don't edit the link</span>
   The link carries WhatsApp tracking (<code>utm_source=taxscan-whatsapp</code>) so our analytics can tell channel visits from
   readers who forward links themselves. Post the text exactly as copied; change the wording around it if you must, never the link.</div>
-<h3>WhatsApp &rarr; Premium group</h3>
-<p>The <strong>Premium group</strong> tab (menu: <strong>SOCIAL</strong>, next to <em>WhatsApp</em>) is the list for the <strong>paid readers'
+<h3>WhatsApp Premium Group</h3>
+<p>The <strong>WhatsApp Premium Group</strong> tab (menu: <strong>SOCIAL</strong>, next to <em>WhatsApp Channel</em>) is the list for the <strong>paid readers'
 WhatsApp groups</strong>. It replaces the old Google Sheet. It lists <strong>every Taxscan article captured in the last 48 hours</strong> &mdash;
 not only the ones we pushed &mdash; newest first, each with a ready post: the headline in bold, a blank line and the link. An article that was
 pushed again shows once. Academy and shop pages, the home page, section pages and test sends never appear. Nothing is sent to WhatsApp
@@ -1549,7 +1555,7 @@ brief CMS outage does <strong>not</strong> do this &mdash; if Push cannot get an
   strategy — reach out to your administrator.</div>
 
 <p class="muted" style="margin-top:26px; text-align:center; border-top:1px solid #e2e8f0; padding-top:12px">
-  Taxscan Push · Admin User Guide · Version 2.47 · Updated 3 December 2026
+  Taxscan Reach · Admin User Guide · Version 2.48 · Updated 10 December 2026
 </p>
 </section>
 
