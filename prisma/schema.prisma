@@ -104,6 +104,16 @@ enum AuditAction {
   SSO_LINKED
   SSO_UNLINKED
   SSO_STATUS_DEACTIVATED
+  WHATSAPP_DEVICE_CREATED
+  WHATSAPP_DEVICE_UPDATED
+  WHATSAPP_DEVICE_MEMBERS_SET
+  WHATSAPP_SENIOR_SET
+  WHATSAPP_AD_CREATED
+  WHATSAPP_AD_UPDATED
+  WHATSAPP_AD_STATUS_CHANGED
+  WHATSAPP_PLAN_SET
+  WHATSAPP_REPOST_REQUESTED
+  WHATSAPP_REPOST_CANCELLED
 }
 
 // How a UserSession was opened: the password form, or "Sign in with Taxscan CMS". An sso session's logout also ends the CMS provider
@@ -240,13 +250,19 @@ model User {
   cmsActive    Boolean?
   cmsCheckedAt DateTime?
 
-  sessions           UserSession[]
-  auditLogs          AuditLog[]
-  campaigns          Campaign[]
-  invitesSent        UserInvite[]            @relation("InvitesSent")
-  pushDevices        StaffPushSubscription[]
-  whatsappPosts      WhatsAppPost[]
-  whatsappGroupPosts WhatsAppGroupPost[]
+  sessions                  UserSession[]
+  auditLogs                 AuditLog[]
+  campaigns                 Campaign[]
+  invitesSent               UserInvite[]            @relation("InvitesSent")
+  pushDevices               StaffPushSubscription[]
+  whatsappPosts             WhatsAppPost[]
+  whatsappGroupPosts        WhatsAppGroupPost[]
+  whatsappDeviceMemberships WhatsAppDeviceMember[]
+  whatsappSenior            WhatsAppSenior?
+  whatsappDevicePosts       WhatsAppDevicePost[]
+  whatsappAdPosts           WhatsAppAdPost[]
+  whatsappRepostRequests    WhatsAppRepostRequest[]
+  whatsappRepostMarks       WhatsAppRepostTarget[]
 
   @@unique([cmsIss, cmsSub])
 }
@@ -303,12 +319,12 @@ model UserInvite {
 }
 
 model UserSession {
-  id        String   @id @default(cuid())
+  id        String     @id @default(cuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tokenHash String   @unique
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String     @unique
   expiresAt DateTime
-  createdAt DateTime @default(now())
+  createdAt DateTime   @default(now())
   userAgent String?
   ipAddress String?
   via       SessionVia @default(password)
@@ -1046,6 +1062,167 @@ model WhatsAppGroupPost {
   actedBy       User?              @relation(fields: [actedByUserId], references: [id], onDelete: SetNull)
   actedAt       DateTime
   createdAt     DateTime           @default(now())
+}
+
+/// WhatsApp Devices (brief 2026-12-10-whatsapp-devices, Stage A). One row per phone Taxscan keeps WhatsApp groups on ("ABD", "Blue", "White"). The
+/// `slug` is fixed at creation: it IS the UTM campaign (`whatsapp-<slug>`), so changing it would split a device's reads history.
+/// None of the WhatsApp Devices tables is in the R2 backup (like WhatsAppPost / WhatsAppGroupPost): working lists + short-lived marks.
+model WhatsAppDevice {
+  id            String   @id @default(cuid())
+  name          String
+  slug          String   @unique
+  active        Boolean  @default(true)
+  /// 1 = an ad between every article; 2 = two articles, then an ad. Set by seniors.
+  articlesPerAd Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  members       WhatsAppDeviceMember[]
+  posts         WhatsAppDevicePost[]
+  adTargets     WhatsAppAdDevice[]
+  adPosts       WhatsAppAdPost[]
+  repostTargets WhatsAppRepostTarget[]
+  plans         WhatsAppDevicePlan[]
+}
+
+/// A staff user who runs a device (copies, shares, marks). Membership is this table, never a role or a column on User.
+model WhatsAppDeviceMember {
+  id        String         @id @default(cuid())
+  deviceId  String
+  device    WhatsAppDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime       @default(now())
+
+  @@unique([deviceId, userId])
+  @@index([userId])
+}
+
+/// "Senior": may ask for reposts and manage ads + the daily plan (ADMIN always may). A row = ticked. One per user.
+model WhatsAppSenior {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+}
+
+/// One device's mark on one list row (an article's key, or a push's `push:<id>:<ms>` key). To do = no row (an undo deletes it).
+model WhatsAppDevicePost {
+  id            String             @id @default(cuid())
+  deviceId      String
+  device        WhatsAppDevice     @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  articleKey    String
+  campaignId    String
+  status        WhatsAppPostStatus
+  actedByUserId String?
+  actedBy       User?              @relation(fields: [actedByUserId], references: [id], onDelete: SetNull)
+  actedAt       DateTime
+  createdAt     DateTime           @default(now())
+
+  @@unique([deviceId, articleKey])
+  @@index([deviceId, actedAt])
+}
+
+enum WhatsAppAdStatus {
+  DRAFT
+  SCHEDULED
+  PAUSED
+  ENDED
+}
+
+/// A WhatsApp ad (advertiser post). Live on a device when status = SCHEDULED, now is in [startsAt, endsAt), inside a window if any, under the
+/// device's daily cap. `windows` = [{"from":"17:00","to":"21:00"}] in IST. `imageId` is a SocialImage id (no foreign key, like Campaign.socialImageId).
+model WhatsAppAd {
+  id              String           @id @default(cuid())
+  title           String
+  advertiser      String
+  text            String
+  url             String?
+  imageId         String?
+  startsAt        DateTime
+  endsAt          DateTime
+  dailyCap        Int?
+  windows         Json?
+  status          WhatsAppAdStatus @default(DRAFT)
+  /// true = every active device (including ones added later); false = only the devices in `devices`.
+  allDevices      Boolean          @default(false)
+  createdByUserId String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  devices WhatsAppAdDevice[]
+  posts   WhatsAppAdPost[]
+}
+
+model WhatsAppAdDevice {
+  adId     String
+  ad       WhatsAppAd     @relation(fields: [adId], references: [id], onDelete: Cascade)
+  deviceId String
+  device   WhatsAppDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@id([adId, deviceId])
+}
+
+/// One ad post on one device (written when a bundle is marked Posted; an undo within 10 minutes deletes it). The proof of posting.
+model WhatsAppAdPost {
+  id            String         @id @default(cuid())
+  adId          String
+  ad            WhatsAppAd     @relation(fields: [adId], references: [id], onDelete: Cascade)
+  deviceId      String
+  device        WhatsAppDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  actedByUserId String?
+  actedBy       User?          @relation(fields: [actedByUserId], references: [id], onDelete: SetNull)
+  postedAt      DateTime       @default(now())
+
+  @@index([deviceId, postedAt])
+  @@index([adId, postedAt])
+}
+
+/// A senior's note for one device for one IST day ("day" = YYYY-MM-DD), shown at the top of that device's list.
+model WhatsAppDevicePlan {
+  id              String         @id @default(cuid())
+  deviceId        String
+  device          WhatsAppDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  day             String
+  note            String
+  updatedByUserId String?
+  updatedAt       DateTime       @updatedAt
+
+  @@unique([deviceId, day])
+}
+
+/// "Post this article again" asked by a senior. Its own record each time (the same article can be asked again). `cancelledAt` set = the open
+/// targets were removed; done targets stay as history.
+model WhatsAppRepostRequest {
+  id                String    @id @default(cuid())
+  articleKey        String
+  headline          String
+  url               String
+  note              String?
+  postFrom          DateTime
+  requestedByUserId String?
+  requestedBy       User?     @relation(fields: [requestedByUserId], references: [id], onDelete: SetNull)
+  cancelledAt       DateTime?
+  createdAt         DateTime  @default(now())
+
+  targets WhatsAppRepostTarget[]
+
+  @@index([postFrom])
+}
+
+/// One device's part of a repost request. status null = not yet done.
+model WhatsAppRepostTarget {
+  id            String                @id @default(cuid())
+  requestId     String
+  request       WhatsAppRepostRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  deviceId      String
+  device        WhatsAppDevice        @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  status        WhatsAppPostStatus?
+  actedByUserId String?
+  actedBy       User?                 @relation(fields: [actedByUserId], references: [id], onDelete: SetNull)
+  actedAt       DateTime?
+
+  @@unique([requestId, deviceId])
+  @@index([deviceId])
 }
 
 enum LinkedInPostStatus {

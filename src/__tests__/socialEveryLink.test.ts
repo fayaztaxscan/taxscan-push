@@ -769,7 +769,7 @@ describe('WhatsApp queue and marks', () => {
       expect(line).toBeTruthy();
       const qs = params(link);
       expect(qs.getAll('utm_source')).toEqual(['taxscan-whatsapp']);
-      expect(qs.get('utm_medium')).toBe('social');
+      expect(qs.get('utm_medium')).toBe('whatsapp');
       expect(qs.get('utm_content')).toBe(content);
       expect(r.text).toBe(buildPushPostText({ id: r.campaignId, title: r.headline, body: r.text.split('\n\n')[1], url: new URL(link).origin + new URL(link).pathname })); // Copy = the same text
     }

@@ -105,8 +105,8 @@
   </div>
   <div class="cover-meta">
     Admin URL: <strong>https://push.taxscan.in/admin/</strong> &nbsp;·&nbsp; Audience: editors &amp; administrators
-    &nbsp;·&nbsp; Version 2.48 &nbsp;·&nbsp; Updated 10 December 2026
-    <br>Version 2.48: the app's new name, Taxscan Reach, and how the Home Screen icon picks it up (section 9); the WhatsApp tabs are now WhatsApp Channel and WhatsApp Premium Group.
+    &nbsp;·&nbsp; Version 2.49 &nbsp;·&nbsp; Updated 10 December 2026
+    <br>Version 2.48: the app's new name, Taxscan Reach, and how the Home Screen icon picks it up (section 9); the WhatsApp tabs are now WhatsApp Channel and WhatsApp Premium Group.<br>Version 2.49: new <strong>WhatsApp Devices</strong> tab (section 11), and every WhatsApp link now carries <code>utm_medium=whatsapp</code>.
   </div>
 </div>
 
@@ -174,7 +174,7 @@ you want to. This guide shows you how.</p>
   The bar at the top lists the <strong>sections</strong>: <strong>Today</strong>, <strong>Push</strong>, <strong>Social</strong>,
   <strong>Email</strong> and <strong>Reports</strong>. Click a section and it opens <strong>the screen you used last in it</strong> (the first
   time: <em>Compose</em>, the first social channel, <em>Digests</em>). A second row of <strong>tabs</strong> just under the bar shows the screens
-  of the section you are in: <strong>Push</strong> (Compose, Review, Queue, Campaigns); <strong>Social</strong> (WhatsApp Channel, WhatsApp Premium Group, LinkedIn, Facebook and
+  of the section you are in: <strong>Push</strong> (Compose, Review, Queue, Campaigns); <strong>Social</strong> (WhatsApp Channel, WhatsApp Premium Group, WhatsApp Devices, LinkedIn, Facebook and
   Telegram &mdash; each tab appears only when that channel is switched on, and the whole section is hidden when none is);
   <strong>Email</strong> (Digests, Ads, Templates). Today and Reports have no tabs. On the right, <strong>Account ▾</strong> holds your
   email and role, <strong>Guide</strong>, <strong>Change password</strong> and <strong>Log out</strong> (plus <strong>CMS sign-in</strong> once your
@@ -1084,12 +1084,65 @@ automatically; the tab appears only when an administrator has switched it on.</p
       (<em>Users</em>) for each person who posts.</li>
 </ul>
 <div class="box warn"><span class="box-t">Don't edit the link</span>
-  The link carries <code>utm_source=taxscan-whatsapp</code>, <code>utm_medium=social</code>, <code>utm_campaign=whatsapp-premium</code> and the
+  The link carries <code>utm_source=taxscan-whatsapp</code>, <code>utm_medium=whatsapp</code>, <code>utm_campaign=whatsapp-premium</code> and the
   article's id or its address ending as <code>utm_content</code>, so analytics can tell these visits from the channel's
   (<code>whatsapp-channel</code>) and from readers who forward links themselves. Post the text exactly as copied.</div>
 <div class="box tip"><span class="box-t">Administrators</span>
   This list has its own switch, <code>WHATSAPP_PREMIUM_ENABLED</code>, separate from the channel's. The marks are not in the backup: after a
   restore the last 48 hours simply show as <em>To do</em> again.</div>
+
+<h3>WhatsApp Devices</h3>
+<p>Taxscan keeps WhatsApp groups on several phones (for example <strong>ABD</strong>, <strong>Blue</strong> and <strong>White</strong>). The
+<strong>WhatsApp Devices</strong> tab (menu: <strong>SOCIAL</strong>, after <em>WhatsApp Premium Group</em>) gives <strong>each phone its own list</strong>,
+with its own person, its own marks and its own link tags, so reads can be told apart <strong>by device</strong> instead of by group. Nothing is sent to
+WhatsApp automatically. The tab appears only when an administrator has switched it on.</p>
+<ul>
+  <li><strong>Who sees what.</strong> A <strong>device manager</strong> (a user an administrator has assigned to a phone) opens the tab on that phone and sees
+      only that device (one tab per device when they run several). They copy, share and mark; they can mark only their own devices. An
+      <strong>administrator</strong> sees every device and a strip with each device's <em>posted today</em> numbers. A Publisher with no device sees one line:
+      <em>No WhatsApp device is linked to your account &mdash; ask an admin.</em></li>
+  <li><strong>The list.</strong> Every push of the last 48 hours (the same rows as <em>WhatsApp Channel</em>: articles, courses, products and pages; a push whose
+      sender unticked WhatsApp on Compose is not listed), newest first. Each post is the headline in bold, a blank line and the link tagged for
+      <strong>this device</strong>: <code>utm_source=taxscan-whatsapp</code>, <code>utm_medium=whatsapp</code>, <code>utm_campaign=whatsapp-&lt;device code&gt;</code>.
+      <strong>Posted / Skip / Undo are per device</strong>: ABD posting an article does not tick it for Blue.</li>
+  <li><strong>The routine: article + ad.</strong> Between articles a device posts an <strong>ad</strong>; that is where the revenue is. Press
+      <strong>Copy article + ad</strong> (on a phone, <strong>Share</strong> shares the ad's picture too when it has one), paste into the group, then press
+      <strong>Mark bundle posted</strong>: the article is marked Posted and the ad post is recorded in one tap. <strong>Undo</strong> works for 10 minutes.
+      How many articles go before each ad is the device's setting (<strong>1 or 2</strong>; a senior sets it on the <em>Plan</em> tab). The ad in the bundle is chosen by the system
+      (see <em>Ads</em>), never by the device manager. If no ad is scheduled for the device, the bundle is the article alone with an amber line, <em>No ad scheduled for
+      &lt;device&gt; now &mdash; tell a senior</em>. <strong>Copy</strong> on a single row stays for exceptions and marks nothing.</li>
+  <li><strong>The red mark.</strong> When, today, a device has posted more articles than its ads allow (<em>3 articles posted without an ad</em>), a red mark shows on its
+      list and on the seniors' strip. It clears when ads catch up.</li>
+  <li><strong>Today's plan.</strong> A senior can write a short note for a device for today or tomorrow (up to 300 characters, or <em>Copy this note to all
+      devices</em>). It shows at the top of that device's list.</li>
+  <li><strong>Post again.</strong> A repost a senior asked for shows <strong>at the top</strong> of the chosen devices' lists from the chosen time, marked
+      <em>Post again &mdash; asked by &lt;name&gt; &middot; &lt;note&gt;</em>, with its own Copy and Posted / Skip. It stays until that device marks it. The bundle takes
+      due reposts first, then the newest To do.</li>
+</ul>
+
+<h3>WhatsApp Devices: ads, plans and reposts (seniors)</h3>
+<p><strong>Seniors</strong> are administrators and the users an administrator has ticked <strong>Senior</strong> on the <em>Devices</em> tab. Only seniors see the
+<strong>Ads</strong> and <strong>Plan</strong> tabs and the <strong>Ask to post again</strong> button.</p>
+<ul>
+  <li><strong>Ads.</strong> An ad has an internal title, the advertiser, the post text, a destination link (<strong>https</strong> only, any site, at most 2,000
+      characters), an optional picture, a <strong>start and end</strong> (IST), the <strong>devices</strong> it is for (or all devices), an optional <strong>daily cap per device</strong>
+      and optional <strong>time-of-day windows</strong> (for example 17:00&ndash;21:00). A new ad is a <em>Draft</em>; press <strong>Schedule</strong> (or <strong>Save and schedule</strong> on the form) to schedule it. It is <em>Live</em> on a device when it is
+      active, inside its dates and window, and under its cap; <strong>Pause</strong> and <strong>End</strong> stop it (<strong>Resume</strong> brings a paused ad back). When several ads are live on a device they
+      <strong>take turns</strong>: the one posted least today goes first, then the one posted longest ago, so each advertiser gets a fair share. A link to a Taxscan site is tagged
+      for the device; any other link is posted exactly as saved.</li>
+  <li><strong>Plan.</strong> One card per device: today's posted and ad counts, the red mark, whether an ad is live on it now, the <strong>articles per ad</strong> setting and the
+      note for today or tomorrow.</li>
+  <li><strong>Ask to post again.</strong> Find the article by headline (any age) <strong>or</strong> paste a taxscan.in article link (if we never captured it, type its headline). Choose
+      one, several or all devices, an optional note (up to 140 characters) and the <strong>post-from time</strong>: <em>This evening 18:00</em> (gone once it has passed),
+      <em>Tomorrow morning 08:00</em>, <em>Monday morning 08:00</em> (next Monday), or any date and time (IST, not in the past, at most 14 days ahead). The same article can be asked again
+      later; each ask is its own request. You see, per device, <em>done</em> or <em>not yet</em>, and can <strong>cancel</strong> a request that is not finished (devices that already
+      posted it keep their mark).</li>
+</ul>
+<div class="box info"><span class="box-t">Administrators: setting up devices</span>
+  On the <strong>Devices</strong> tab add each phone with a <strong>name</strong> and a short <strong>code</strong> (lowercase letters, digits and &ldquo;-&rdquo;, for example <code>abd</code>). The
+  code becomes the link tag <code>whatsapp-abd</code> and <strong>can never be changed</strong> (it would split the device's reads). Assign the people who run it, tick <strong>Senior</strong> for
+  those who may manage ads, plans and reposts, and <strong>Switch off</strong> a phone to take it off every list (its history stays; <strong>Switch on</strong> brings it back). The tab has its own switch,
+  <code>WHATSAPP_DEVICES_ENABLED</code>. These marks, ads and requests are not in the backup. Link clicks and an advertiser report come in a later release.</div>
 </section>
 
 <!-- 12 -->
@@ -1555,7 +1608,7 @@ brief CMS outage does <strong>not</strong> do this &mdash; if Push cannot get an
   strategy — reach out to your administrator.</div>
 
 <p class="muted" style="margin-top:26px; text-align:center; border-top:1px solid #e2e8f0; padding-top:12px">
-  Taxscan Reach · Admin User Guide · Version 2.48 · Updated 10 December 2026
+  Taxscan Reach · Admin User Guide · Version 2.49 · Updated 10 December 2026
 </p>
 </section>
 

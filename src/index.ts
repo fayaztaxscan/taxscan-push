@@ -31,6 +31,7 @@ import { startTelegramWorker } from './services/telegram/worker';
 import { startLinkedInTokenRenewal } from './services/linkedin/token';
 import { startWhatsAppNudge } from './services/whatsapp/nudge';
 import { logWhatsAppAllPushes } from './services/whatsapp/queue';
+import { logWhatsAppDevices } from './services/whatsapp/devices';
 import { socialAnyLinkBootLine } from './services/social/allPushes';
 import { startAudienceSync } from './services/audience/boot';
 import { noticesBootLine } from './services/audience/notices';
@@ -102,6 +103,7 @@ app.listen(env.port, () => {
   startLinkedInTokenRenewal();
   startWhatsAppNudge();
   logWhatsAppAllPushes();
+  logWhatsAppDevices();
   // eslint-disable-next-line no-console
   console.log(socialAnyLinkBootLine());
 });

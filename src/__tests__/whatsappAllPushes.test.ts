@@ -218,7 +218,7 @@ describe('3–6. what gets a row after the time', () => {
     const shop = find(rows, 'shop1');
     expect(shop).toHaveLength(1);
     expect(shop[0]).toMatchObject({ kind: 'product', headline: '📘  Zero to AI (2026) | COD AVAILABLE' });
-    expect(shop[0].text).toBe(`*📘 Zero to AI (2026) | COD AVAILABLE*\n\nCash on delivery is available.\n\n${product('zero-to-ai')}?utm_source=taxscan-whatsapp&utm_medium=social&utm_campaign=whatsapp-channel&utm_content=zero-to-ai-${RUN}-wa`);
+    expect(shop[0].text).toBe(`*📘 Zero to AI (2026) | COD AVAILABLE*\n\nCash on delivery is available.\n\n${product('zero-to-ai')}?utm_source=taxscan-whatsapp&utm_medium=whatsapp&utm_campaign=whatsapp-channel&utm_content=zero-to-ai-${RUN}-wa`);
     const c = find(rows, 'courseA');
     expect(c).toHaveLength(1);
     expect(c[0].text.startsWith('*🔥 Reconcile Right. Report Accurately. Stay GST Ready!*\n\nJoin our live batch. Seats are limited.\n\n')).toBe(true);
@@ -240,7 +240,7 @@ describe('7–8. the post text', () => {
     const link = text.split('\n\n').pop()!;
     for (const k of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content']) expect(count(link, new RegExp(`${k}=`, 'g'))).toBe(1);
     expect(new URL(link).searchParams.get('utm_source')).toBe('taxscan-whatsapp');
-    expect(new URL(link).searchParams.get('utm_medium')).toBe('social');
+    expect(new URL(link).searchParams.get('utm_medium')).toBe('whatsapp');
     expect(new URL(link).searchParams.get('utm_campaign')).toBe('whatsapp-channel');
     expect(new URL(link).searchParams.get('utm_content')).toBe(`own-utms-${RUN}`);
     expect(new URL(link).searchParams.get('keep')).toBe('1');

@@ -10,7 +10,7 @@ export type UserSummary = {
   /** "Sign in with Taxscan CMS": the switch, and whether THIS user is linked (email = what the CMS last reported). Absent on older servers = off. */
   sso?: { mode: 'off' | 'both' | 'sso_only'; linked: boolean; email: string | null };
   /** Server switches the menu needs (the endpoints answer 404 when off). */
-  features?: { whatsappQueue?: boolean; whatsappPremium?: boolean; linkedinPosting?: boolean; facebookPosting?: boolean; telegramPosting?: boolean; socialPicture?: boolean };
+  features?: { whatsappQueue?: boolean; whatsappPremium?: boolean; whatsappDevices?: boolean; linkedinPosting?: boolean; facebookPosting?: boolean; telegramPosting?: boolean; socialPicture?: boolean };
 };
 
 export class AuthError extends Error {

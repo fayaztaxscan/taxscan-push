@@ -47,7 +47,7 @@ export type PremiumResult = {
 };
 
 /**
- * `*<headline>*` + a blank line + the article link tagged `taxscan-whatsapp / social / whatsapp-premium / <id or slug>`.
+ * `*<headline>*` + a blank line + the article link tagged `taxscan-whatsapp / whatsapp / whatsapp-premium / <id or slug>`.
  * No short line (the old Google Sheet carried title + link only). The link is the campaign's own URL with the UTMs SET, so any
  * UTM already on it is replaced, never duplicated. null when the URL isn't a taxscan.in article, the headline is empty once
  * WhatsApp's formatting characters are removed, or the final link fails the `ALLOWED_PUSH_HOSTS` check.
