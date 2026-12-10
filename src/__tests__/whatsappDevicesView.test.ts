@@ -1,12 +1,10 @@
 import {
-  adActions,
-  adFormToInput,
-  adToForm,
+  adHeadline,
+  adMarkRequest,
+  adStatusLine,
   canCancelRequest,
-  cleanWindows,
   dayLabel,
   deviceErrorMessage,
-  emptyAdForm,
   errorCode,
   istDayOffset,
   istLocalNowRounded,
@@ -15,14 +13,14 @@ import {
   kindLabel,
   longStamp,
   postFromBounds,
+  promoKindLabel,
   repostLine,
+  rowChips,
   slugFromName,
   slugProblem,
   stamp,
   targetWord,
   validatePostFrom,
-  type AdForm,
-  type AdView,
 } from '../../admin/src/composables/deviceView';
 
 /**
@@ -112,130 +110,13 @@ describe('device code', () => {
   });
 });
 
-describe('ad form → request body', () => {
-  const ok = (over: Partial<AdForm> = {}): AdForm => ({
-    ...emptyAdForm(NOW),
-    title: ' Course promo ',
-    advertiser: 'Taxscan Academy',
-    text: 'Join the GST course',
-    url: 'https://academy.taxscan.in/course/gst',
-    startsAt: '2026-12-11T09:00',
-    endsAt: '2026-12-18T21:00',
-    ...over,
-  });
-
-  it('builds the body the server wants: trimmed text, IST instants, no cap, all devices', () => {
-    const r = adFormToInput(ok());
-    expect(r.problem).toBeNull();
-    expect(r.input).toEqual({
-      title: 'Course promo',
-      advertiser: 'Taxscan Academy',
-      text: 'Join the GST course',
-      url: 'https://academy.taxscan.in/course/gst',
-      imageId: null,
-      startsAt: '2026-12-11T09:00:00+05:30',
-      endsAt: '2026-12-18T21:00:00+05:30',
-      dailyCap: null,
-      windows: [],
-      allDevices: true,
-      deviceIds: [],
-    });
-  });
-
-  it('an ad with no link and a cap, windows and chosen devices', () => {
-    const r = adFormToInput(ok({ url: '  ', dailyCap: '3', windows: [{ from: '17:00', to: '21:00' }, { from: '', to: '' }], allDevices: false, deviceIds: ['d1', 'd2'] }));
-    expect(r.input).toMatchObject({ url: null, dailyCap: 3, windows: [{ from: '17:00', to: '21:00' }], allDevices: false, deviceIds: ['d1', 'd2'] });
-  });
-
-  it('refuses what is plainly wrong before the round trip', () => {
-    expect(adFormToInput(ok({ title: ' ' })).problem).toMatch(/title/);
-    expect(adFormToInput(ok({ advertiser: '' })).problem).toMatch(/advertiser/);
-    expect(adFormToInput(ok({ text: '' })).problem).toMatch(/post text/);
-    expect(adFormToInput(ok({ url: 'http://example.com' })).problem).toBe('The link must start with https://');
-    expect(adFormToInput(ok({ url: 'https://example.com/' + 'a'.repeat(2000) })).problem).toMatch(/too long/);
-    expect(adFormToInput(ok({ startsAt: '' })).problem).toMatch(/starts/);
-    expect(adFormToInput(ok({ endsAt: '' })).problem).toMatch(/ends/);
-    expect(adFormToInput(ok({ startsAt: '2026-12-18T21:00', endsAt: '2026-12-11T09:00' })).problem).toBe('The ad must start before it ends.');
-    expect(adFormToInput(ok({ startsAt: '2026-12-11T09:00', endsAt: '2026-12-11T09:00' })).problem).toBe('The ad must start before it ends.');
-    expect(adFormToInput(ok({ dailyCap: '0' })).problem).toMatch(/daily cap/);
-    expect(adFormToInput(ok({ dailyCap: '2.5' })).problem).toMatch(/daily cap/);
-    expect(adFormToInput(ok({ dailyCap: 'many' })).problem).toMatch(/daily cap/);
-    // A number where the form types a string (the lesson of a type="number" field): still read, never a crash.
-    expect(adFormToInput(ok({ dailyCap: 3 as unknown as string })).input?.dailyCap).toBe(3);
-    expect(adFormToInput(ok({ allDevices: false, deviceIds: [] })).problem).toMatch(/devices/);
-  });
-
-  it('never builds a link: the destination goes up as typed', () => {
-    const r = adFormToInput(ok({ url: 'https://example.org/p?a=1&utm_source=x' }));
-    expect(r.input?.url).toBe('https://example.org/p?a=1&utm_source=x');
-  });
-
-  it('an ad read back from the server fills the form and survives the round trip', () => {
-    const ad: AdView = {
-      id: 'a1',
-      title: 'T',
-      advertiser: 'A',
-      text: 'X',
-      url: 'https://example.org/',
-      imageId: 'img1',
-      imageUrl: 'https://push.taxscan.in/social-images/img1.jpg',
-      startsAt: '2026-12-11T03:30:00.000Z',
-      endsAt: '2026-12-18T15:30:00.000Z',
-      dailyCap: 4,
-      windows: [{ from: '17:00', to: '21:00' }],
-      allDevices: false,
-      deviceIds: ['d1'],
-      status: 'DRAFT',
-      displayStatus: 'DRAFT',
-      postsTotal: 0,
-      postsToday: 0,
-    };
-    const form = adToForm(ad);
-    expect(form).toMatchObject({ startsAt: '2026-12-11T09:00', endsAt: '2026-12-18T21:00', dailyCap: '4', imageId: 'img1' });
-    const back = adFormToInput(form).input!;
-    expect(new Date(back.startsAt).toISOString()).toBe(ad.startsAt);
-    expect(new Date(back.endsAt).toISOString()).toBe(ad.endsAt);
-    expect(back.windows).toEqual(ad.windows);
-  });
-});
-
-describe('time windows', () => {
-  it('drops blank rows and keeps good ones', () => {
-    expect(cleanWindows([{ from: '', to: '' }, { from: '08:00', to: '10:00' }])).toEqual({ windows: [{ from: '08:00', to: '10:00' }], problem: null });
-  });
-  it('refuses a half-filled, malformed or backwards window', () => {
-    expect(cleanWindows([{ from: '08:00', to: '' }]).problem).toMatch(/both times/);
-    expect(cleanWindows([{ from: '8:00', to: '10:00' }]).problem).toMatch(/both times/);
-    expect(cleanWindows([{ from: '21:00', to: '17:00' }]).problem).toMatch(/after it starts/);
-    expect(cleanWindows([{ from: '10:00', to: '10:00' }]).problem).toMatch(/after it starts/);
-  });
-});
-
-describe('ad row buttons', () => {
-  const a = (status: AdView['status'], displayStatus: AdView['displayStatus']) => adActions({ status, displayStatus });
-  it('a draft can be scheduled or ended, not paused', () => {
-    expect(a('DRAFT', 'DRAFT')).toEqual({ edit: true, activate: 'Schedule', pause: false, end: true });
-  });
-  it('a live or scheduled ad can be paused or ended', () => {
-    expect(a('SCHEDULED', 'LIVE')).toEqual({ edit: true, activate: null, pause: true, end: true });
-    expect(a('SCHEDULED', 'SCHEDULED')).toEqual({ edit: true, activate: null, pause: true, end: true });
-  });
-  it('a paused ad resumes', () => {
-    expect(a('PAUSED', 'PAUSED')).toEqual({ edit: true, activate: 'Resume', pause: false, end: true });
-  });
-  it('an ad past its end only offers Edit (its dates are how it comes back); an ended one can be activated', () => {
-    expect(a('SCHEDULED', 'ENDED')).toEqual({ edit: true, activate: null, pause: false, end: false });
-    expect(a('ENDED', 'ENDED')).toEqual({ edit: true, activate: 'Activate', pause: false, end: false });
-  });
-});
-
 describe('repost requests', () => {
   const req = (over: object = {}) => ({
     cancelled: false,
     requestedBy: { id: 'u1', email: 'a@x.in' },
     targets: [
-      { deviceId: 'd1', deviceName: 'ABD', status: 'TODO' as const, actedBy: null, actedAt: null },
-      { deviceId: 'd2', deviceName: 'Blue', status: 'POSTED' as const, actedBy: null, actedAt: null },
+      { deviceId: 'd1', deviceName: 'ABD', premium: false, status: 'TODO' as const, actedBy: null, actedAt: null },
+      { deviceId: 'd2', deviceName: 'Blue', premium: false, status: 'POSTED' as const, actedBy: null, actedAt: null },
     ],
     ...over,
   });
@@ -247,7 +128,14 @@ describe('repost requests', () => {
   });
   it('nobody cancels a finished or already cancelled request', () => {
     expect(canCancelRequest(req({ cancelled: true }), 'u1', true)).toBe(false);
-    expect(canCancelRequest(req({ targets: [{ deviceId: 'd1', deviceName: 'ABD', status: 'SKIPPED', actedBy: null, actedAt: null }] }), 'u1', true)).toBe(false);
+    expect(canCancelRequest(req({ targets: [{ deviceId: 'd1', deviceName: 'ABD', premium: false, status: 'SKIPPED', actedBy: null, actedAt: null }] }), 'u1', true)).toBe(false);
+  });
+  it('a promo request with only the Premium Group still open can be cancelled', () => {
+    const targets = [
+      { deviceId: 'd1', deviceName: 'ABD', premium: false, status: 'POSTED' as const, actedBy: null, actedAt: null },
+      { deviceId: null, deviceName: 'WhatsApp Premium Group', premium: true, status: 'TODO' as const, actedBy: null, actedAt: null },
+    ];
+    expect(canCancelRequest(req({ targets }), 'u1', false)).toBe(true);
   });
   it('words', () => {
     expect(targetWord('TODO')).toBe('not yet');
@@ -265,9 +153,11 @@ describe('repost requests', () => {
 
 describe('plain error messages', () => {
   const err = (status: number, body?: unknown, extra: object = {}) => Object.assign(new Error(`Request failed: ${status}`), { status, body, ...extra });
-  it('too_late is said plainly whatever else comes with it', () => {
-    expect(deviceErrorMessage(err(409, { error: 'too_late', message: 'x' }))).toBe('The 10 minutes to undo this bundle have passed.');
-    expect(errorCode(err(409, { error: 'too_late' }))).toBe('too_late');
+  it('reads the error code, and shows the server’s sentence for a code we have no words for', () => {
+    expect(errorCode(err(409, { error: 'bad_items' }))).toBe('bad_items');
+    expect(deviceErrorMessage(err(400, { error: 'not_a_promo', message: 'Only a course, a product or a page push can be repeated on the WhatsApp lists.' }))).toBe(
+      'Only a course, a product or a page push can be repeated on the WhatsApp lists.',
+    );
   });
   it("the server's own sentence wins over our fallback for its code", () => {
     expect(deviceErrorMessage(err(400, { error: 'invalid_request', message: 'The link must be https.' }))).toBe('The link must be https.');
@@ -284,5 +174,67 @@ describe('plain error messages', () => {
     expect(deviceErrorMessage(err(500))).toBe('That did not work. Please try again.');
     expect(deviceErrorMessage(err(500), 'The ad was not saved.')).toBe('The ad was not saved.');
     expect(deviceErrorMessage(undefined)).toBe('That did not work. Please try again.');
+  });
+});
+
+describe('the ad card', () => {
+  const promo = (over: object = {}) => ({ key: 'k1', campaignId: 'c1', title: 'Diwali course', kind: 'course' as const, pushedAt: '2026-12-10T08:00:00Z', pushedTime: '13:30', imageUrl: null, again: null, ...over });
+
+  it('status line: due now, or how many more articles come first (singular / plural)', () => {
+    expect(adStatusLine({ promo: promo(), due: true, afterMore: 0 })).toBe('Ad due now');
+    expect(adStatusLine({ promo: promo(), due: false, afterMore: 1 })).toBe('Ad after 1 more article');
+    expect(adStatusLine({ promo: promo(), due: false, afterMore: 2 })).toBe('Ad after 2 more articles');
+  });
+  it('no ad waiting: no status line', () => {
+    expect(adStatusLine({ promo: null, due: false, afterMore: 0 })).toBe('');
+  });
+  it('headline: "Next ad: …", or "Again: … — asked by …" with the note', () => {
+    expect(adHeadline(promo())).toBe('Next ad: Diwali course');
+    expect(adHeadline(promo({ again: { targetId: 't1', askedBy: 'asha@x.in', note: null } }))).toBe('Again: Diwali course — asked by asha@x.in');
+    expect(adHeadline(promo({ again: { targetId: 't1', askedBy: 'asha@x.in', note: 'offer ends tonight' } }))).toBe('Again: Diwali course — asked by asha@x.in · offer ends tonight');
+    expect(adHeadline(promo({ again: { targetId: 't1', askedBy: null, note: null } }))).toBe('Again: Diwali course');
+  });
+  it('kind chip words', () => {
+    expect(promoKindLabel('course')).toBe('Course');
+    expect(promoKindLabel('product')).toBe('Product');
+    expect(promoKindLabel('page')).toBe('Page');
+    expect(promoKindLabel(null)).toBe('');
+  });
+  it('an ordinary ad is marked like a row: a device by key, the Premium Group by key in the path', () => {
+    expect(adMarkRequest({ kind: 'device', deviceId: 'dev 1' }, { key: 'promo:abc', again: null }, 'POSTED')).toEqual({
+      path: '/api/whatsapp-devices/dev%201/mark',
+      body: { key: 'promo:abc', status: 'POSTED' },
+    });
+    expect(adMarkRequest({ kind: 'premium' }, { key: 'promo:abc', again: null }, 'POSTED')).toEqual({
+      path: '/api/whatsapp/premium/promo%3Aabc',
+      body: { status: 'POSTED' },
+    });
+  });
+  it('a "Schedule again" ad is marked by its target, on a device and on Premium', () => {
+    const again = { targetId: 't9' };
+    expect(adMarkRequest({ kind: 'device', deviceId: 'd1' }, { key: 'again:t9', again }, 'POSTED')).toEqual({
+      path: '/api/whatsapp-devices/d1/repost-mark',
+      body: { targetId: 't9', status: 'POSTED' },
+    });
+    expect(adMarkRequest({ kind: 'premium' }, { key: 'again:t9', again }, 'POSTED')).toEqual({
+      path: '/api/whatsapp/premium/reposts/t9',
+      body: { status: 'POSTED' },
+    });
+  });
+  it('Undo is the same call with TODO (no time limit)', () => {
+    expect(adMarkRequest({ kind: 'device', deviceId: 'd1' }, { key: 'k1', again: null }, 'TODO').body).toEqual({ key: 'k1', status: 'TODO' });
+    expect(adMarkRequest({ kind: 'premium' }, { key: 'again:t9', again: { targetId: 't9' } }, 'TODO').body).toEqual({ status: 'TODO' });
+  });
+  it('an Ad row shows "Ad" first, then its kind, then its category; an article only its category', () => {
+    expect(rowChips({ ad: true, kind: 'course', category: null })).toEqual([{ text: 'Ad', ad: true }, { text: 'Course', ad: false }]);
+    expect(rowChips({ ad: true, kind: 'product' })).toEqual([{ text: 'Ad', ad: true }, { text: 'Shop', ad: false }]);
+    expect(rowChips({ ad: true, kind: 'page', category: 'GST' })).toEqual([
+      { text: 'Ad', ad: true },
+      { text: 'Page', ad: false },
+      { text: 'GST', ad: false },
+    ]);
+    expect(rowChips({ ad: false, kind: 'article', category: 'Income Tax' })).toEqual([{ text: 'Income Tax', ad: false }]);
+    expect(rowChips({ ad: false })).toEqual([]);
+    expect(rowChips({})).toEqual([]);
   });
 });

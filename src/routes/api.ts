@@ -3,6 +3,7 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { env } from '../lib/env';
+import { loadSocialImage, socialImageUrl } from '../services/social/picture';
 import { requireBearerOrUser, requireUser } from '../lib/auth';
 import { Prisma, type Subscriber } from '@prisma/client';
 import {
@@ -34,7 +35,7 @@ import { isQuietHours, nextAllowedAt } from '../lib/quietHours';
 import { isAllowedPushUrl } from '../lib/urlAllowlist';
 import { makePublicLimiter } from '../lib/rateLimit';
 import { recordAudit } from '../lib/audit';
-import { unknownSocialKeys } from '../services/social/pages';
+import { unknownSocialKeysWithWhatsApp } from '../services/social/pages';
 import { backfillConfigProblem, getBackfillRun, startBackfill, validateBackfillRange } from '../services/cmsViews/backfill';
 import { isViewsSyncRunning } from '../services/cmsViews/sync';
 import { requestClientIp } from '../lib/clientIp';
@@ -355,7 +356,7 @@ export function createApiRouter(
       // so a refusal leaves no campaign, no send and no rows.
       const socialSkip = [...new Set(skipSent ?? [])];
       if (socialSkip.length) {
-        const unknown = unknownSocialKeys(socialSkip);
+        const unknown = await unknownSocialKeysWithWhatsApp(socialSkip);
         if (unknown.length) {
           return res.status(400).json({
             error: 'unknown_social_page',
@@ -721,6 +722,37 @@ export function createApiRouter(
         return res.json({ campaigns, readsSource: { mode: 'cms', note: readsSourceNote('cms', used) } });
       }
       return res.json({ campaigns });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // "Schedule again → Everywhere" (brief 2026-12-10-whatsapp-ads-stage-b, Follow-up 5): what Compose needs to open PRE-FILLED from a push that was made in Compose.
+  // Read-only: nothing is created and nothing is sent until the sender presses Schedule on Compose, where every check (allowlist, night rule, duplicate_send) runs
+  // as usual. Never carries breaking / force (a repeat is never an urgent send), and the page ticks are limited to the pages that are still in use.
+  router.get('/campaigns/:id/compose-copy', requireBearerOrUser(), async (req, res, next) => {
+    try {
+      const c = await prisma.campaign.findUnique({
+        where: { id: String(req.params.id) },
+        select: { id: true, title: true, body: true, url: true, icon: true, target: true, socialSkip: true, socialImageId: true, createdByUserId: true },
+      });
+      // only a push somebody composed (or pushed by hand) can be repeated: the pacer's and the RSS captures' pushes have no sender
+      if (!c || !c.createdByUserId) return res.status(404).json({ error: 'not_found', message: 'Only a push made in Compose can be scheduled again.' });
+      const t = TargetSchema.safeParse(c.target);
+      const bad = new Set(await unknownSocialKeysWithWhatsApp(c.socialSkip));
+      // the picture, only while its stored file still exists (it is not in the backup; an old one may be gone)
+      const img = c.socialImageId && env.social.pictureEnabled ? await loadSocialImage(c.socialImageId) : null;
+      const picture = img ? { id: img.id, url: socialImageUrl(img) } : null;
+      return res.json({
+        campaignId: c.id,
+        title: c.title,
+        body: c.body,
+        url: c.url,
+        icon: c.icon,
+        target: t.success ? t.data : { type: 'all' },
+        socialSkip: c.socialSkip.filter((k) => !bad.has(k)),
+        picture,
+      });
     } catch (err) {
       return next(err);
     }

@@ -21,6 +21,7 @@ import { createIntegrationsRouter, type CmsEventsRouterOptions } from './routes/
 import { createNoticesRouter, type NoticesRouterOptions } from './routes/cmsNotices';
 import { createStaffPushRouter, type StaffPushRouterOptions } from './routes/staffPush';
 import { emailAssetsHandler } from './routes/digestAds';
+import { createGoRouter, type GoRouterOptions } from './routes/go';
 import { createSocialPictureRouter, socialImagesHandler, type SocialPictureRouterOptions } from './routes/socialPicture';
 import { createSocialPagesRouter, type SocialPagesRouterOptions } from './routes/socialPages';
 import { createTodayRouter, type TodayRouterOptions } from './routes/today';
@@ -49,6 +50,8 @@ export type CreateAppOptions = {
   // WhatsApp channel queue — tests inject the flag, clock and portal.
   whatsapp?: WhatsAppRouterOptions;
   whatsappDevices?: WhatsAppDevicesRouterOptions;
+  // The tracked ad link /go/:code (brief 2026-12-10-whatsapp-ads-stage-b) — tests inject the flag, clock and the per-minute limit.
+  go?: GoRouterOptions;
   // LinkedIn page posting screen — tests inject the flag, clock, portals and the LinkedIn call.
   linkedin?: LinkedInRouterOptions;
   // Facebook page posting screen — tests inject the flag, clock, portals and the Graph calls.
@@ -225,6 +228,8 @@ export function createApp(opts: CreateAppOptions = {}): Express {
   app.get('/email-assets/:file', emailAssetsHandler);
   // Compose pictures for LinkedIn + Facebook (brief 2026-11-08-social-picture): public, immutable, cross-origin; Facebook fetches by URL.
   app.get('/social-images/:file', socialImagesHandler);
+  // The tracked WhatsApp ad link (brief 2026-12-10-whatsapp-ads-stage-b): PUBLIC, root-mounted, behind WHATSAPP_DEVICES_ENABLED; counts a daily click, 302s to the stored URL.
+  app.use('/go', createGoRouter(opts.go));
 
   // Fixed assets committed in public/email/ (the digest logo) and public/brand/ (the push
   // notification icon): readable cross-origin by mail clients, image proxies and the browser's

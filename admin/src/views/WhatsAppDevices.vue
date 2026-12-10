@@ -4,20 +4,22 @@ import { useApi } from '../composables/useApi';
 import { deviceErrorMessage, longStamp, type MeResult, type RepostRequestView } from '../composables/deviceView';
 import { readPref, writePref } from '../composables/waBrowser';
 import WaDevicePost from '../components/WaDevicePost.vue';
-import WaDeviceAds from '../components/WaDeviceAds.vue';
 import WaDevicePlan from '../components/WaDevicePlan.vue';
+import WaDeviceReport from '../components/WaDeviceReport.vue';
 import WaDeviceManage from '../components/WaDeviceManage.vue';
 import WaRepostDialog from '../components/WaRepostDialog.vue';
 
 /**
  * WhatsApp Devices (brief 2026-12-10-whatsapp-devices): each of Taxscan's WhatsApp phones gets its own list of pushed items, copied
- * as ready posts (an article, then an ad, on the senior's rhythm) and marked per device; seniors schedule the ads, write the day's plan
- * and ask a device to post an older article again; an admin manages the devices and who is Senior.
+ * as ready posts (the next two articles, and separately the next ad) and marked per device; seniors write the day's plan and ask a
+ * device to post an older article again, then read each ad's report (posts and clicks per list and day); an admin manages the devices
+ * and who is Senior. There is no Ads screen: an ad is a course, product or page push scheduled in Compose, and its "Post to" ticks
+ * choose the lists that carry it.
  *
  * This file is the shell: who the person is (GET /me), which tab, and the repost dialog both Post and Plan can open. Every post text,
  * link and ad choice is built on the server and used as it comes.
  */
-type Tab = 'post' | 'ads' | 'plan' | 'devices';
+type Tab = 'post' | 'plan' | 'report' | 'devices';
 
 const api = useApi();
 
@@ -34,7 +36,7 @@ const notice = ref<string | null>(null);
 const tabs = computed<{ key: Tab; label: string }[]>(() => {
   if (!me.value) return [];
   const out: { key: Tab; label: string }[] = [{ key: 'post', label: 'Post' }];
-  if (me.value.senior) out.push({ key: 'ads', label: 'Ads' }, { key: 'plan', label: 'Plan' });
+  if (me.value.senior) out.push({ key: 'plan', label: 'Plan' }, { key: 'report', label: 'Ad report' });
   if (me.value.isAdmin) out.push({ key: 'devices', label: 'Devices' });
   return out;
 });
@@ -128,8 +130,8 @@ onMounted(load);
           @update:device-id="pickDevice"
           @ask="repostOpen = true"
         />
-        <WaDeviceAds v-else-if="tab === 'ads'" />
         <WaDevicePlan v-else-if="tab === 'plan'" :reload-key="repostVersion" :is-admin="me.isAdmin" @ask="repostOpen = true" />
+        <WaDeviceReport v-else-if="tab === 'report'" />
         <WaDeviceManage v-else-if="tab === 'devices'" @changed="refreshMe" />
       </template>
     </template>

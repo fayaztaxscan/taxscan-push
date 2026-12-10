@@ -8,13 +8,12 @@ import { prisma } from '../lib/prisma';
 import { buildPremiumPostText } from '../services/whatsapp/premium';
 import { buildPostText } from '../services/whatsapp/postText';
 import { buildDevicePostText, logWhatsAppDevices } from '../services/whatsapp/devices';
-import { adLinkFor, adShortId, inWindows, pickAd, type AdRow } from '../services/whatsapp/deviceAds';
 import { postFromProblem, quickPicks } from '../services/whatsapp/reposts';
 import { WA_UTM_MEDIUM, WA_UTM_SOURCE } from '../services/whatsapp/utm';
 
 /**
- * Brief 2026-12-10-whatsapp-devices, Stage A: per-device lists + marks + UTMs, roles, ads (rotation, caps, windows, bundles), the red mark,
- * the senior's plan, repost requests, audit. Devices / ads are global tables, so everything here is created under unique slugs and removed
+ * Brief 2026-12-10-whatsapp-devices, Stage A: per-device lists + marks + UTMs, roles, the senior's plan, repost requests, audit (the Stage A ad
+ * tests were replaced by `whatsappPromos.test.ts` when ads became scheduled Compose pushes, Follow-up 4). Devices are global tables, so everything here is created under unique slugs and removed
  * afterwards; campaigns live under a unique `test-wad-*` portal.
  */
 const logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -35,7 +34,6 @@ const SLUG = (s: string) => `${s}-${RUN}-end`;
 
 const userIds: string[] = [];
 const deviceIds: string[] = [];
-const adIds: string[] = [];
 const campaignIds: string[] = [];
 const U: Record<string, User> = {};
 const C: Record<string, string> = {}; // cookies
@@ -112,7 +110,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await prisma.whatsAppRepostRequest.deleteMany({ where: { OR: [{ requestedByUserId: { in: userIds } }, { articleKey: { contains: RUN } }] } });
-  await prisma.whatsAppAd.deleteMany({ where: { id: { in: adIds } } });
   await prisma.whatsAppDevice.deleteMany({ where: { id: { in: deviceIds } } });
   await prisma.campaign.deleteMany({ where: { id: { in: campaignIds } } });
   await prisma.$transaction(async (tx) => {
@@ -135,7 +132,7 @@ describe('1–2. migration and flag', () => {
   it('flag off: every path is 404, before any auth; the boot line says so', async () => {
     enabled = false;
     try {
-      for (const p of ['/me', '/manage', '/ads', '/reposts', '/plan', `/${abd.id}/list`]) {
+      for (const p of ['/me', '/manage', '/promos', '/reposts', '/plan', `/${abd.id}/list`]) {
         expect([p, (await request(app).get(`/api/whatsapp-devices${p}`)).status]).toEqual([p, 404]);
         expect([p, (await request(app).get(`/api/whatsapp-devices${p}`).set('Authorization', AUTH)).status]).toEqual([p, 404]);
       }
@@ -172,9 +169,11 @@ describe('3. the list: the channel queue rows of 48 h, tagged per device, marks 
     // the same row on Blue differs only in the campaign
     const b = J(await as('admin').get(`/${blue.id}/list`)).rows[0];
     expect(params(urlOf(b.text)).get('utm_campaign')).toBe(`whatsapp-blue-${RUN}`);
-    // a course carries its slug as the content, like the channel queue
+    // a course is a PROMO (an Ad row): its post carries the tracked /go/ link, whose destination is tagged for the device (see whatsappPromos.test.ts)
     const course = J(r).rows[1];
-    expect(params(urlOf(course.text)).get('utm_content')).toBe(SLUG('course'));
+    expect(course.ad).toBe(true);
+    expect(new URL(urlOf(course.text)).pathname).toMatch(/^\/go\/[A-Za-z0-9]{8,16}$/);
+    expect(J(r).rows.filter((x: { ad: boolean }) => x.ad).map((x: { campaignId: string }) => x.campaignId)).toEqual([C['c:course']]);
   });
 
   it("one device's Posted does not change another's list", async () => {
@@ -224,13 +223,13 @@ describe('4. who sees and marks what', () => {
     expect((await request(app).get(`/api/whatsapp-devices/${abd.id}/list`).set('Authorization', AUTH)).status).toBe(200);
   });
 
-  it('device management, Senior ticks, ads, plans and reposts are not for a manager (403), and a senior is not an ADMIN', async () => {
+  it('device management, Senior ticks, the Ad report, plans and reposts are not for a manager (403), and a senior is not an ADMIN', async () => {
     expect((await as('abdMgr').get('/manage')).status).toBe(403);
     expect((await as('senior').get('/manage')).status).toBe(403);
     expect((await as('senior').post('/', { name: 'Z', slug: 'zz' })).status).toBe(403);
     expect((await as('abdMgr').put(`/${abd.id}/members`, { userIds: [] })).status).toBe(403);
     expect((await as('abdMgr').put(`/seniors/${U.abdMgr.id}`, { senior: true })).status).toBe(403);
-    for (const g of ['/ads', '/plan', '/reposts', '/reposts/quick-picks', '/reposts/search?q=abc']) expect([g, (await as('abdMgr').get(g)).status]).toEqual([g, 403]);
+    for (const g of ['/promos', '/plan', '/reposts', '/reposts/quick-picks', '/reposts/search?q=abc']) expect([g, (await as('abdMgr').get(g)).status]).toEqual([g, 403]);
     expect((await as('abdMgr').put(`/${abd.id}/plan`, { note: 'x' })).status).toBe(403);
     expect((await as('abdMgr').patch(`/${abd.id}`, { articlesPerAd: 2 })).status).toBe(403);
     expect((await as('senior').patch(`/${abd.id}`, { name: 'Renamed' })).status).toBe(403); // rename is the ADMIN's
@@ -265,184 +264,6 @@ describe('5. devices: slug rules, immutable, deactivate', () => {
     expect(await prisma.whatsAppDevicePost.count({ where: { deviceId: d.id } })).toBe(1); // history kept
     expect(J(await as('admin').get('/manage')).devices.find((x: { id: string }) => x.id === d.id).active).toBe(false);
     await as('admin').put(`/${d.id}/members`, { userIds: [] });
-  });
-});
-
-describe('ads: validation, rhythm, rotation, caps, windows, targets, bundles (6, 11, 12, 16)', () => {
-  const base = () => ({
-    title: 'Ad one', advertiser: 'Acme', text: 'Buy the *thing*', url: 'https://example.com/offer?x=1',
-    startsAt: new Date(NOW.getTime() - HOUR).toISOString(), endsAt: new Date(NOW.getTime() + 8 * HOUR).toISOString(), allDevices: false, deviceIds: [abd.id],
-  });
-  const newAd = async (over: Record<string, unknown> = {}, status: string | null = 'SCHEDULED') => {
-    const r = await as('senior').post('/ads', { ...base(), ...over });
-    expect([r.status, J(r).error]).toEqual([201, undefined]);
-    adIds.push(J(r).ad.id);
-    if (status) expect((await as('senior').post(`/ads/${J(r).ad.id}/status`, { status })).status).toBe(200);
-    return J(r).ad.id as string;
-  };
-
-  it('16. refuses http://, user:pass@, a long link, start >= end, unknown devices, no devices; accepts any host (Stage A)', async () => {
-    const bad = async (over: Record<string, unknown>, code: string) => {
-      const r = await as('senior').post('/ads', { ...base(), ...over });
-      expect([JSON.stringify(over).slice(0, 40), r.status, J(r).error]).toEqual([JSON.stringify(over).slice(0, 40), 400, code]);
-    };
-    await bad({ url: 'http://example.com/x' }, 'invalid_url');
-    await bad({ url: 'https://user:pw@example.com/x' }, 'invalid_url');
-    await bad({ url: `https://example.com/${'a'.repeat(2000)}` }, 'invalid_url');
-    await bad({ startsAt: base().endsAt, endsAt: base().startsAt }, 'invalid_dates');
-    await bad({ deviceIds: ['nope'] }, 'unknown_device');
-    await bad({ deviceIds: [], allDevices: false }, 'no_devices');
-    expect((await as('senior').post('/ads', { ...base(), windows: [{ from: '21:00', to: '17:00' }] })).status).toBe(400);
-    expect((await as('senior').post('/ads', { ...base(), dailyCap: 0 })).status).toBe(400);
-    const ok = await as('senior').post('/ads', { ...base(), url: 'https://some-other-site.example/landing' });
-    expect(ok.status).toBe(201);
-    adIds.push(J(ok).ad.id);
-    expect(J(ok).ad).toMatchObject({ status: 'DRAFT', displayStatus: 'DRAFT' });
-  });
-
-  it('6. the bundle = the newest To do article + a blank line + the live ad text + its link (device-tagged only on a Taxscan host)', async () => {
-    const id = await newAd();
-    const list = J(await as('admin').get(`/${abd.id}/list`));
-    expect(list.bundle.items).toEqual([{ type: 'article', key: list.rows[0].key }]); // articlesPerAd = 1
-    expect(list.bundle.ad).toMatchObject({ id, advertiser: 'Acme' });
-    expect(list.bundle.warning).toBeNull();
-    expect(list.bundle.text).toBe(`${list.rows[0].text}\n\nBuy the *thing*\n\nhttps://example.com/offer?x=1`); // other host: exactly as saved
-    // a Taxscan destination is tagged for the device with utm_content=ad-<short id>
-    const id2 = await newAd({ title: 'Ad tx', url: 'https://shop.taxscan.in/products/x', deviceIds: [blue.id] });
-    const q = params(urlOf(J(await as('admin').get(`/${blue.id}/list`)).bundle.text));
-    expect(Object.fromEntries(q)).toEqual({ utm_source: 'taxscan-whatsapp', utm_medium: 'whatsapp', utm_campaign: `whatsapp-blue-${RUN}`, utm_content: `ad-${adShortId(id2)}` });
-    expect(adLinkFor({ id: 'abcdefghijkl', url: null }, 'x')).toBeNull();
-    // an ad that does not target Blue never appears on Blue; Blue has only its own
-    expect(J(await as('admin').get(`/${blue.id}/list`)).bundle.ad.id).toBe(id2);
-    await as('senior').post(`/ads/${id}/status`, { status: 'ENDED' });
-    await as('senior').post(`/ads/${id2}/status`, { status: 'ENDED' });
-  });
-
-  it('11. articlesPerAd 1 → 1 article + ad; 2 → 2 + ad; marking the bundle posts the article marks and ONE ad post', async () => {
-    const id = await newAd();
-    expect((await as('abdMgr').patch(`/${abd.id}`, { articlesPerAd: 2 })).status).toBe(403); // a manager may not
-    expect((await as('senior').patch(`/${abd.id}`, { articlesPerAd: 2 })).status).toBe(200);
-    let list = J(await as('abdMgr').get(`/${abd.id}/list`));
-    expect(list.bundle.items).toHaveLength(2);
-    expect(list.bundle.text).toBe(`${list.rows[0].text}\n\n${list.rows[1].text}\n\nBuy the *thing*\n\nhttps://example.com/offer?x=1`);
-    const done = await as('abdMgr').post(`/${abd.id}/bundle`, { items: list.bundle.items, adId: list.bundle.ad.id });
-    expect(done.status).toBe(200);
-    expect(await prisma.whatsAppAdPost.count({ where: { deviceId: abd.id, adId: id } })).toBe(1);
-    list = J(await as('abdMgr').get(`/${abd.id}/list`));
-    expect(list.rows.slice(0, 2).map((r: { status: string }) => r.status)).toEqual(['POSTED', 'POSTED']);
-    expect(list.today).toEqual({ articlesPosted: 2, adsPosted: 1, gap: 0 });
-    expect(list.redMark).toBeNull();
-    // undo within 10 minutes returns both articles and removes the ad post; after 10 minutes the ad post stays (409)
-    const undo = await as('abdMgr').post(`/${abd.id}/bundle/undo`, { items: [{ type: 'article', key: list.rows[0].key }, { type: 'article', key: list.rows[1].key }], adPostId: J(done).adPostId });
-    expect(undo.status).toBe(200);
-    expect(await prisma.whatsAppAdPost.count({ where: { deviceId: abd.id, adId: id } })).toBe(0);
-    expect(J(await as('abdMgr').get(`/${abd.id}/list`)).rows[0].status).toBe('TODO');
-    const again = J(await as('abdMgr').post(`/${abd.id}/bundle`, { items: [{ type: 'article', key: list.rows[0].key }], adId: id }));
-    NOW = new Date(NOW.getTime() + 11 * 60_000);
-    try {
-      const late = await as('abdMgr').post(`/${abd.id}/bundle/undo`, { items: [{ type: 'article', key: list.rows[0].key }], adPostId: again.adPostId });
-      expect([late.status, J(late).error]).toEqual([409, 'too_late']);
-      expect(await prisma.whatsAppAdPost.count({ where: { deviceId: abd.id, adId: id } })).toBe(1);
-      expect(J(await as('abdMgr').get(`/${abd.id}/list`)).rows[0].status).toBe('POSTED'); // nothing changed
-    } finally {
-      NOW = new Date(NOW.getTime() - 11 * 60_000);
-    }
-    // another device's ad / bad items are refused
-    expect((await as('abdMgr').post(`/${abd.id}/bundle`, { items: [{ type: 'article', key: 'nope' }], adId: null })).status).toBe(409);
-    expect((await as('abdMgr').post(`/${abd.id}/bundle`, { items: [{ type: 'article', key: list.rows[2].key }], adId: 'not-an-ad' })).status).toBe(409);
-    await as('senior').patch(`/${abd.id}`, { articlesPerAd: 1 });
-    await as('senior').post(`/ads/${id}/status`, { status: 'ENDED' });
-    await prisma.whatsAppDevicePost.deleteMany({ where: { deviceId: abd.id } });
-    await prisma.whatsAppAdPost.deleteMany({ where: { deviceId: abd.id } });
-  });
-
-  it('12. two live ads alternate (least posted today, then oldest); a capped ad drops out; a window ad appears only in its window; no live ad = article-only + warning', async () => {
-    const a1 = await newAd({ title: 'R1', text: 'Ad R1' });
-    const a2 = await newAd({ title: 'R2', text: 'Ad R2', dailyCap: 1 });
-    const rows = J(await as('admin').get(`/${abd.id}/list`)).rows;
-    const next = async () => J(await as('admin').get(`/${abd.id}/list`)).bundle.ad?.id as string | undefined;
-    const post = async (adId: string, k: number) => as('abdMgr').post(`/${abd.id}/bundle`, { items: [{ type: 'article', key: rows[k].key }], adId });
-    const first = await next();
-    expect([a1, a2]).toContain(first);
-    await post(first!, 0);
-    const second = await next();
-    expect(second).not.toBe(first); // the other one takes its turn
-    await post(second!, 1);
-    // a2 is capped at 1 per day on this device: from now on only a1 is live
-    expect(await next()).toBe(a1);
-    await post(a1, 2);
-    expect(await next()).toBe(a1);
-    for (const id of [a1, a2]) await as('senior').post(`/ads/${id}/status`, { status: 'PAUSED' });
-    const none = J(await as('admin').get(`/${abd.id}/list`)).bundle;
-    expect(none.ad).toBeNull();
-    expect(none.warning).toBe(`No ad scheduled for ABD ${RUN} now — tell a senior`);
-    expect(none.text).toBe(none.items.length === 1 ? rows.find((r: { key: string }) => r.key === none.items[0].key).text : none.text);
-    // windows (IST): NOW is 10:00 IST
-    const w = await newAd({ title: 'Win', text: 'Ad W', windows: [{ from: '17:00', to: '21:00' }], endsAt: new Date(NOW.getTime() + 20 * HOUR).toISOString() });
-    expect(J(await as('admin').get(`/${abd.id}/list`)).bundle.ad).toBeNull();
-    NOW = new Date(NOW.getTime() + 8 * HOUR); // 18:00 IST
-    try {
-      expect(J(await as('admin').get(`/${abd.id}/list`)).bundle.ad.id).toBe(w);
-    } finally {
-      NOW = new Date(NOW.getTime() - 8 * HOUR);
-    }
-    await as('senior').post(`/ads/${w}/status`, { status: 'ENDED' });
-    await prisma.whatsAppDevicePost.deleteMany({ where: { deviceId: abd.id } });
-    await prisma.whatsAppAdPost.deleteMany({ where: { deviceId: abd.id } });
-  });
-
-  it('rotation and window rules, as pure functions', () => {
-    const mk = (id: string) => ({ id } as unknown as AdRow);
-    const [x, y, z] = [mk('a'), mk('b'), mk('c')];
-    expect(pickAd([x, y, z], new Map([['a', 2], ['b', 1]]), new Map())!.id).toBe('c'); // fewest today
-    expect(pickAd([x, y], new Map(), new Map([['a', new Date(5)], ['b', new Date(3)]]))!.id).toBe('b'); // oldest last post
-    expect(pickAd([x, y], new Map(), new Map([['a', new Date(5)]]))!.id).toBe('b'); // never posted = oldest
-    expect(pickAd([], new Map(), new Map())).toBeNull();
-    expect(inWindows([], NOW)).toBe(true);
-    expect(inWindows([{ from: '09:00', to: '10:00' }], NOW)).toBe(false); // [from, to): 10:00 is out
-    expect(inWindows([{ from: '09:00', to: '10:01' }], NOW)).toBe(true);
-  });
-
-  it('13. red mark: posted articles beyond ads × articlesPerAd today; clears when ads catch up', async () => {
-    const id = await newAd();
-    const rows = J(await as('admin').get(`/${abd.id}/list`)).rows;
-    await as('abdMgr').post(`/${abd.id}/mark`, { key: rows[0].key, status: 'POSTED' });
-    await as('abdMgr').post(`/${abd.id}/mark`, { key: rows[1].key, status: 'POSTED' });
-    await as('abdMgr').post(`/${abd.id}/mark`, { key: rows[2].key, status: 'POSTED' });
-    let l = J(await as('abdMgr').get(`/${abd.id}/list`));
-    expect(l.redMark).toEqual({ gap: 3, message: '3 articles posted without an ad' });
-    let plan = J(await as('senior').get('/plan')).devices.find((d: { device: { id: string } }) => d.device.id === abd.id);
-    expect(plan.redMark.gap).toBe(3);
-    expect(plan.liveAds).toBe(1);
-    await as('abdMgr').post(`/${abd.id}/bundle`, { items: [{ type: 'article', key: rows[3].key }], adId: id }); // 4 articles, 1 ad
-    expect(J(await as('abdMgr').get(`/${abd.id}/list`)).redMark.message).toBe('3 articles posted without an ad'); // 4 - 1×1
-    await prisma.whatsAppAdPost.createMany({ data: [{ adId: id, deviceId: abd.id, postedAt: NOW }, { adId: id, deviceId: abd.id, postedAt: NOW }, { adId: id, deviceId: abd.id, postedAt: NOW }] });
-    l = J(await as('abdMgr').get(`/${abd.id}/list`));
-    expect(l.redMark).toBeNull();
-    expect(l.today).toEqual({ articlesPosted: 4, adsPosted: 4, gap: 0 });
-    plan = J(await as('senior').get('/plan')).devices.find((d: { device: { id: string } }) => d.device.id === abd.id);
-    expect(plan.redMark).toBeNull();
-    await as('senior').post(`/ads/${id}/status`, { status: 'ENDED' });
-    await prisma.whatsAppDevicePost.deleteMany({ where: { deviceId: abd.id } });
-    await prisma.whatsAppAdPost.deleteMany({ where: { deviceId: abd.id } });
-  });
-
-  it('ads are for seniors only; allDevices covers every active device; ad status moves; a past end cannot be scheduled', async () => {
-    expect((await as('abdMgr').post('/ads', base())).status).toBe(403);
-    expect((await as('plain').post('/ads/x/status', { status: 'PAUSED' })).status).toBe(403);
-    const id = await newAd({ allDevices: true, deviceIds: [] }, 'SCHEDULED');
-    for (const d of [abd, blue]) expect(J(await as('admin').get(`/${d.id}/list`)).bundle.ad.id).toBe(id);
-    const listed = J(await as('senior').get('/ads'));
-    expect(listed.ads.find((a: { id: string }) => a.id).allDevices).toBeDefined();
-    expect(listed.ads.find((a: { id: string }) => a.id === id)).toMatchObject({ status: 'SCHEDULED', displayStatus: 'LIVE', allDevices: true });
-    const past = await newAd({ startsAt: new Date(NOW.getTime() - 3 * HOUR).toISOString(), endsAt: new Date(NOW.getTime() - HOUR).toISOString() }, null);
-    const r = await as('senior').post(`/ads/${past}/status`, { status: 'SCHEDULED' });
-    expect([r.status, J(r).error]).toEqual([409, 'ad_in_past']);
-    const edit = await as('senior').patch(`/ads/${id}`, { text: 'Changed', dailyCap: 5 });
-    expect(J(edit).ad).toMatchObject({ text: 'Changed', dailyCap: 5, allDevices: true });
-    expect((await as('senior').patch(`/ads/${id}`, { startsAt: base().endsAt })).status).toBe(400); // validated as a whole
-    await as('senior').post(`/ads/${id}/status`, { status: 'ENDED' });
-    expect(J(await as('admin').get(`/${abd.id}/list`)).bundle.ad).toBeNull();
   });
 });
 
@@ -502,8 +323,8 @@ describe('repost requests (7, 8)', () => {
       expect(l.reposts[0]).toMatchObject({ note: 'Evening readers', askedBy: { email: U.senior.email }, status: 'TODO', headline: expect.any(String) });
       // device-tagged like a normal row
       expect(params(urlOf(l.reposts[0].text)).get('utm_campaign')).toBe(`whatsapp-abd-${RUN}`);
-      // the bundle takes due reposts first, then the newest To do
-      expect(l.bundle.items[0]).toEqual({ type: 'repost', targetId: l.reposts[0].targetId });
+      // "Copy next 2" takes due reposts first, then the newest To do
+      expect(l.next.items[0]).toEqual({ type: 'repost', targetId: l.reposts[0].targetId });
       expect(l.counts.repostsTodo).toBe(1);
       // ABD posts it; Blue's target stays open
       expect((await as('abdMgr').post(`/${abd.id}/repost-mark`, { targetId: l.reposts[0].targetId, status: 'POSTED' })).status).toBe(200);
@@ -571,13 +392,12 @@ describe('repost requests (7, 8)', () => {
 });
 
 describe('audit: ids and counts only', () => {
-  it('records device, member, senior, ad, plan and repost actions', async () => {
+  it('records device, member, senior, plan and repost actions', async () => {
     const rows = await prisma.auditLog.findMany({ where: { userId: { in: userIds }, action: { in: [
-      'WHATSAPP_DEVICE_CREATED', 'WHATSAPP_DEVICE_UPDATED', 'WHATSAPP_DEVICE_MEMBERS_SET', 'WHATSAPP_SENIOR_SET', 'WHATSAPP_AD_CREATED', 'WHATSAPP_AD_UPDATED',
-      'WHATSAPP_AD_STATUS_CHANGED', 'WHATSAPP_PLAN_SET', 'WHATSAPP_REPOST_REQUESTED', 'WHATSAPP_REPOST_CANCELLED',
+      'WHATSAPP_DEVICE_CREATED', 'WHATSAPP_DEVICE_UPDATED', 'WHATSAPP_DEVICE_MEMBERS_SET', 'WHATSAPP_SENIOR_SET', 'WHATSAPP_PLAN_SET', 'WHATSAPP_REPOST_REQUESTED', 'WHATSAPP_REPOST_CANCELLED',
     ] } } });
     const seen = new Set(rows.map((r) => r.action));
-    for (const a of ['WHATSAPP_DEVICE_CREATED', 'WHATSAPP_DEVICE_UPDATED', 'WHATSAPP_DEVICE_MEMBERS_SET', 'WHATSAPP_SENIOR_SET', 'WHATSAPP_AD_CREATED', 'WHATSAPP_AD_UPDATED', 'WHATSAPP_AD_STATUS_CHANGED', 'WHATSAPP_PLAN_SET', 'WHATSAPP_REPOST_REQUESTED', 'WHATSAPP_REPOST_CANCELLED']) expect(seen.has(a as never)).toBe(true);
+    for (const a of ['WHATSAPP_DEVICE_CREATED', 'WHATSAPP_DEVICE_UPDATED', 'WHATSAPP_DEVICE_MEMBERS_SET', 'WHATSAPP_SENIOR_SET', 'WHATSAPP_PLAN_SET', 'WHATSAPP_REPOST_REQUESTED', 'WHATSAPP_REPOST_CANCELLED']) expect(seen.has(a as never)).toBe(true);
     const blob = JSON.stringify(rows.map((r) => r.metadata));
     for (const u of Object.values(U)) if (u.email) expect(blob).not.toContain(u.email);
     const created = rows.find((r) => r.action === 'WHATSAPP_REPOST_REQUESTED')!;

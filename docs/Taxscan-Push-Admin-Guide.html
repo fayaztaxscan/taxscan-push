@@ -105,8 +105,8 @@
   </div>
   <div class="cover-meta">
     Admin URL: <strong>https://push.taxscan.in/admin/</strong> &nbsp;·&nbsp; Audience: editors &amp; administrators
-    &nbsp;·&nbsp; Version 2.51 &nbsp;·&nbsp; Updated 10 December 2026
-    <br>Version 2.48: the app's new name, Taxscan Reach, and how the Home Screen icon picks it up (section 9); the WhatsApp tabs are now WhatsApp Channel and WhatsApp Premium Group.<br>Version 2.49: new <strong>WhatsApp Devices</strong> tab (section 11), and every WhatsApp link now carries <code>utm_medium=whatsapp</code>.<br>Version 2.50: new <strong>WhatsApp</strong> tab on Reports (section 8) &mdash; reads by WhatsApp device, channel and premium group.<br>Version 2.51: <strong>Copy next 2</strong> on the WhatsApp Channel (section 11); device colours in Reports &rarr; WhatsApp now match their names (section 8).
+    &nbsp;·&nbsp; Version 2.52 &nbsp;·&nbsp; Updated 10 December 2026
+    <br>Version 2.48: the app's new name, Taxscan Reach, and how the Home Screen icon picks it up (section 9); the WhatsApp tabs are now WhatsApp Channel and WhatsApp Premium Group.<br>Version 2.49: new <strong>WhatsApp Devices</strong> tab (section 11), and every WhatsApp link now carries <code>utm_medium=whatsapp</code>.<br>Version 2.50: new <strong>WhatsApp</strong> tab on Reports (section 8) &mdash; reads by WhatsApp device, channel and premium group.<br>Version 2.51: <strong>Copy next 2</strong> on the WhatsApp Channel (section 11); device colours in Reports &rarr; WhatsApp now match their names (section 8).<br>Version 2.52: <strong>ads are Compose pushes</strong> &mdash; Compose &ldquo;Post to&rdquo; chooses the WhatsApp lists (section 7), each list shows them as <em>Ad</em> rows and on an <em>ad card</em> with a tracked link, the new <em>Ad report</em> counts posts and clicks (section 11), and <strong>Schedule again</strong> repeats a push you made (section 7).
   </div>
 </div>
 
@@ -426,7 +426,7 @@ The picture is used only on those posts, never in the notification itself.</p>
 <h3>Post to: leave a social page out of one push</h3>
 <p>Under the picture field, <strong>Post to</strong> lists every social page that is switched on &mdash; for example
 <em>LinkedIn &middot; Taxscan</em>, <em>LinkedIn &middot; Academy</em>, <em>LinkedIn &middot; Shopscan</em>, <em>Facebook &middot; Taxscan</em>,
-<em>Facebook &middot; Shopscan</em>, <em>Facebook &middot; Academy</em>, <em>Telegram &middot; Taxscan</em> and <em>WhatsApp channel</em>. They are all ticked, which means &ldquo;post everywhere&rdquo;, exactly as before. <strong>Untick a page
+<em>Facebook &middot; Shopscan</em>, <em>Facebook &middot; Academy</em>, <em>Telegram &middot; Taxscan</em>, <em>WhatsApp channel</em>, <em>WhatsApp Premium Group</em> and one tick <strong>for each WhatsApp device</strong> (for example <em>WhatsApp &middot; ABD</em>). They are all ticked, which means &ldquo;post everywhere&rdquo;, exactly as before. <strong>Untick a page
 and that page gets nothing for this one push</strong> &mdash; no post, and nothing waiting to do. The list shows only what is in use, so
 a page appears here the day an administrator switches it on; if nothing is switched on, the group is not shown at all. A page an administrator has <strong>paused</strong> (sections 12&ndash;14) shows <em>(paused)</em> next to its name, unticked and greyed out: nothing is posted there either way, and the send is not refused.</p>
 <ul>
@@ -440,6 +440,31 @@ a page appears here the day an administrator switches it on; if nothing is switc
   <li>On the SOCIAL screens (WhatsApp, LinkedIn, Facebook, Telegram) such a push reads <strong>Skipped in Compose</strong>, with no Retry or Skip,
       and on <strong>Campaigns</strong> its mark says the same. It is a choice, not a fault.</li>
   <li><strong>Test on this device</strong> and a push to the test segment ignore this list: they post to no social page anyway.</li>
+</ul>
+
+<h3>Ads on the WhatsApp lists: you schedule them here</h3>
+<p>There is no separate Ads screen for WhatsApp any more. <strong>An ad is a push that is not an article</strong> &mdash; a course, a shop product or a page such as
+<em>/subscription</em> &mdash; scheduled in Compose like any other. Under <strong>Post to</strong>, <strong>WhatsApp Premium Group</strong> and each <strong>device</strong>
+decide <strong>which WhatsApp lists carry it</strong>: untick a device and that phone does not get this ad at all (an <em>article</em> unticked for a device is left off that
+device's list the same way). On every list that carries it, the push shows as an <strong>Ad</strong> row and on the <strong>ad card</strong> (section 11), with the picture
+you attached in Compose.</p>
+
+<h3>Schedule again: repeat a push you made</h3>
+<p>Whatever you composed, <strong>Schedule again</strong> sets it going once more without retyping it &mdash; for example a course promo you want again this evening
+or tomorrow. The button is on each push <strong>made in Compose</strong> (or by <em>Push now</em>) on <strong>Campaigns</strong> (sent ones and ones still waiting for their time);
+it is not on the automatic article pushes. It asks two things:</p>
+<ul>
+  <li><strong>Where:</strong> <strong>Everywhere</strong> or <strong>WhatsApp lists only</strong>.</li>
+  <li><strong>When:</strong> <em>In 3 hours</em>, <em>This evening 18:00</em>, <em>Tomorrow 09:00</em>, <em>Tomorrow 13:00</em> (a time that has already passed is not offered), or your own date
+      and time (IST, not in the past, at most 14 days ahead).</li>
+</ul>
+<ul>
+  <li><strong>Everywhere</strong> opens <strong>Compose already filled in</strong> from that push &mdash; title, text, link, audience, the <em>Post to</em> ticks and the picture (if its file still
+      exists) &mdash; with <em>Schedule for later</em> set to the time you chose. <strong>Nothing is sent or created until you press Schedule</strong>, and every Compose check
+      applies as usual. It is never sent as Breaking or Force. Pressing Schedule twice with the same text makes two separate sends on purpose: it is a new push.</li>
+  <li><strong>WhatsApp lists only</strong> sends <strong>no notification and posts to no social page</strong>. Choose the lists (every device and the Premium Group, all ticked; at
+      least one), the time and an optional note. From that time the push appears <strong>first on each chosen list's ad card</strong> labelled <strong>Again</strong>, with its title, <em>asked by &lt;name&gt;</em>, your note and that list's tracked link, until that list marks it. This is for seniors, and only for a course, product or page push (for an article use
+      <em>Ask to post again</em> on the Plan tab). You see, per list, <em>done</em> or <em>not yet</em> in the repost requests, and can <strong>cancel</strong> what is not finished.</li>
 </ul>
 
 <h3>Test on this device (preview before you send)</h3>
@@ -520,6 +545,8 @@ and a push that is sent again shows the mark of <strong>its own</strong> post, n
   normally far larger than Clicked, because most readers arrive from Google rather than from us — that is
   expected and not a problem. A story with high Reads but low Clicked usually means the article is strong but
   the push headline undersold it.</div>
+<p>A push that someone <strong>composed</strong> (Source <em>Manual</em>) has a <strong>Schedule again</strong> button on its row: it repeats that push later, either
+everywhere or on the WhatsApp lists only (section 7). Automatic pushes do not have it.</p>
 <div class="box tip"><span class="box-t">A dash (—) is not a zero</span>
   <strong>—</strong> means <em>no read data for this link</em>, not "nobody read it". You'll see it on a course or
   product link (academy / shop pages aren't tracked here) and on articles older than read tracking. Numbers for
@@ -1109,6 +1136,11 @@ automatically; the tab appears only when an administrator has switched it on.</p
       line between them, and shows the copied text under the button. Paste it into the group, then press <strong>Mark both posted</strong>.
       When only one article is left to do, the buttons read <strong>Copy next 1</strong> and <strong>Mark posted</strong>. Do this every 15&ndash;20 minutes; the screen
       only makes the next pair one click away, the rhythm is yours.</li>
+  <li><strong>Ads.</strong> A <strong>course, product or page push</strong> scheduled in Compose (and not unticked for <em>WhatsApp Premium Group</em> under <em>Post to</em>) shows as an
+      <strong>Ad</strong> row. It is <strong>never part of Copy next 2</strong>: the ad goes on its own, from the <strong>ad card</strong> below the articles card &mdash;
+      <em>Next ad: &lt;title&gt;</em>, with <strong>Copy ad</strong>, <strong>Share ad</strong> (the picture goes too on a phone), <strong>Mark ad posted</strong> and an undo. The card says
+      <strong>Ad due now</strong> once two articles have been posted since the last ad, otherwise <em>Ad after N more articles</em>. Its link is a tracked one, so the <em>Ad report</em> can count
+      clicks. With no new ad it says <em>No new ad from Compose &mdash; the last one is already posted</em>.</li>
   <li><strong>One article.</strong> <strong>Copy</strong> copies that post and marks nothing. <strong>Posted</strong> and <strong>Skip</strong> mark it;
       <strong>Undo</strong> puts it back to <em>To do</em>. A marked row shows <strong>who marked it and when</strong>.</li>
   <li><strong>The marks are shared by the whole team.</strong> What a colleague marks, you see after <strong>Refresh</strong>; the list also refreshes by itself
@@ -1141,44 +1173,47 @@ WhatsApp automatically. The tab appears only when an administrator has switched 
       sender unticked WhatsApp on Compose is not listed), newest first. Each post is the headline in bold, a blank line and the link tagged for
       <strong>this device</strong>: <code>utm_source=taxscan-whatsapp</code>, <code>utm_medium=whatsapp</code>, <code>utm_campaign=whatsapp-&lt;device code&gt;</code>.
       <strong>Posted / Skip / Undo are per device</strong>: ABD posting an article does not tick it for Blue.</li>
-  <li><strong>The routine: article + ad.</strong> Between articles a device posts an <strong>ad</strong>; that is where the revenue is. Press
-      <strong>Copy article + ad</strong> (on a phone, <strong>Share</strong> shares the ad's picture too when it has one), paste into the group, then press
-      <strong>Mark bundle posted</strong>: the article is marked Posted and the ad post is recorded in one tap. <strong>Undo</strong> works for 10 minutes.
-      How many articles go before each ad is the device's setting (<strong>1 or 2</strong>; a senior sets it on the <em>Plan</em> tab). The ad in the bundle is chosen by the system
-      (see <em>Ads</em>), never by the device manager. If no ad is scheduled for the device, the bundle is the article alone with an amber line, <em>No ad scheduled for
-      &lt;device&gt; now &mdash; tell a senior</em>. <strong>Copy</strong> on a single row stays for exceptions and marks nothing.</li>
+  <li><strong>The routine: two articles, then an ad.</strong> The <strong>articles card</strong> works as on the Premium Group: <strong>Copy next 2</strong> copies the next two articles (due
+      reposts first, then the newest To do), you paste them into the group, then press <strong>Mark both posted</strong> (<strong>Undo</strong> takes it back). Below it is the
+      <strong>ad card</strong>: <em>Next ad: &lt;title&gt;</em> &mdash; the newest course, product or page push scheduled in Compose that this device has not marked yet &mdash; with <strong>Copy ad</strong>,
+      <strong>Share ad</strong> (on a phone it shares the picture too), <strong>Mark ad posted</strong> and an undo. The card says <strong>Ad due now</strong> after the device's number of articles
+      (<strong>1 to 4</strong>, set by a senior on the <em>Plan</em> tab; new devices start at 2), otherwise <em>Ad after N more articles</em>. Nobody chooses an ad here:
+      <strong>the ad is whatever was scheduled in Compose</strong> for this device (section 7). With nothing waiting the card says <em>No new ad from Compose &mdash; the last one is already posted</em>
+      and offers <strong>Copy the last ad again</strong> (the ad this device marked most recently). <strong>Copy</strong> on a single row stays for exceptions and marks nothing.</li>
+  <li><strong>Ad rows.</strong> In the list a course, product or page push is marked <strong>Ad</strong>, and its link is a tracked one (<code>/go/&hellip;</code>) that counts a click and sends the reader on
+      with this device's tags. It is never part of <em>Copy next 2</em>. A push whose sender unticked this device under <em>Post to</em> in Compose is <strong>not on this device's list at all</strong>.</li>
   <li><strong>The red mark.</strong> When, today, a device has posted more articles than its ads allow (<em>3 articles posted without an ad</em>), a red mark shows on its
-      list and on the seniors' strip. It clears when ads catch up.</li>
+      list and on the seniors' strip. An ad is allowed after every N articles (the device's setting) and the mark appears only once articles go <strong>a full round beyond</strong>
+      the ad that is due. Marking an ad posted (including an <em>Again</em> ad) counts as an ad and clears it as ads catch up.</li>
   <li><strong>Today's plan.</strong> A senior can write a short note for a device for today or tomorrow (up to 300 characters, or <em>Copy this note to all
       devices</em>). It shows at the top of that device's list.</li>
   <li><strong>Post again.</strong> A repost a senior asked for shows <strong>at the top</strong> of the chosen devices' lists from the chosen time, marked
-      <em>Post again &mdash; asked by &lt;name&gt; &middot; &lt;note&gt;</em>, with its own Copy and Posted / Skip. It stays until that device marks it. The bundle takes
+      <em>Post again &mdash; asked by &lt;name&gt; &middot; &lt;note&gt;</em>, with its own Copy and Posted / Skip. It stays until that device marks it. <em>Copy next 2</em> takes
       due reposts first, then the newest To do.</li>
 </ul>
 
-<h3>WhatsApp Devices: ads, plans and reposts (seniors)</h3>
+<h3>WhatsApp Devices: plan, reposts and the Ad report (seniors)</h3>
 <p><strong>Seniors</strong> are administrators and the users an administrator has ticked <strong>Senior</strong> on the <em>Devices</em> tab. Only seniors see the
-<strong>Ads</strong> and <strong>Plan</strong> tabs and the <strong>Ask to post again</strong> button.</p>
+<strong>Plan</strong> and <strong>Ad report</strong> tabs and the <strong>Ask to post again</strong> button. <strong>Ads themselves are scheduled in Compose</strong> (section 7).</p>
 <ul>
-  <li><strong>Ads.</strong> An ad has an internal title, the advertiser, the post text, a destination link (<strong>https</strong> only, any site, at most 2,000
-      characters), an optional picture, a <strong>start and end</strong> (IST), the <strong>devices</strong> it is for (or all devices), an optional <strong>daily cap per device</strong>
-      and optional <strong>time-of-day windows</strong> (for example 17:00&ndash;21:00). A new ad is a <em>Draft</em>; press <strong>Schedule</strong> (or <strong>Save and schedule</strong> on the form) to schedule it. It is <em>Live</em> on a device when it is
-      active, inside its dates and window, and under its cap; <strong>Pause</strong> and <strong>End</strong> stop it (<strong>Resume</strong> brings a paused ad back). When several ads are live on a device they
-      <strong>take turns</strong>: the one posted least today goes first, then the one posted longest ago, so each advertiser gets a fair share. A link to a Taxscan site is tagged
-      for the device; any other link is posted exactly as saved.</li>
-  <li><strong>Plan.</strong> One card per device: today's posted and ad counts, the red mark, whether an ad is live on it now, the <strong>articles per ad</strong> setting and the
-      note for today or tomorrow.</li>
+  <li><strong>Plan.</strong> One card per device: today's posted and ad counts, the red mark, <strong>how many ads are waiting</strong> on it (with a plain line when none is: <em>No ad waiting for &lt;device&gt;
+      &mdash; schedule one in Compose</em>), the <strong>articles per ad</strong> setting (1 to 4) and the note for today or tomorrow.</li>
+  <li><strong>Ad report.</strong> Choose a date range (the last 7 days to start with) and one <strong>ad push</strong> from the list of courses, products and pages pushed in that range. The report shows,
+      for that push, <strong>posts</strong> (marks) and <strong>clicks</strong> on its tracked links &mdash; in total, <strong>per list</strong> (each device and the Premium Group, with clicks per post) and
+      <strong>per day</strong> (days with nothing show as 0). <strong>Download CSV</strong> gives <em>date, device, posts, clicks</em> with a total row, and <strong>Share image</strong> a summary card for the advertiser. A click
+      is counted on the day it happens, even if the ad was posted earlier. <strong>Nothing about the reader is stored</strong>: no address, no phone, no time of day &mdash; only a daily number per push and list;
+      link-preview fetches and search crawlers are not counted.</li>
   <li><strong>Ask to post again.</strong> Find the article by headline (any age) <strong>or</strong> paste a taxscan.in article link (if we never captured it, type its headline). Choose
       one, several or all devices, an optional note (up to 140 characters) and the <strong>post-from time</strong>: <em>This evening 18:00</em> (gone once it has passed),
       <em>Tomorrow morning 08:00</em>, <em>Monday morning 08:00</em> (next Monday), or any date and time (IST, not in the past, at most 14 days ahead). The same article can be asked again
       later; each ask is its own request. You see, per device, <em>done</em> or <em>not yet</em>, and can <strong>cancel</strong> a request that is not finished (devices that already
-      posted it keep their mark).</li>
+      posted it keep their mark). To repeat an <em>ad</em> use <strong>Schedule again</strong> (section 7).</li>
 </ul>
 <div class="box info"><span class="box-t">Administrators: setting up devices</span>
   On the <strong>Devices</strong> tab add each phone with a <strong>name</strong> and a short <strong>code</strong> (lowercase letters, digits and &ldquo;-&rdquo;, for example <code>abd</code>). The
   code becomes the link tag <code>whatsapp-abd</code> and <strong>can never be changed</strong> (it would split the device's reads). Assign the people who run it, tick <strong>Senior</strong> for
-  those who may manage ads, plans and reposts, and <strong>Switch off</strong> a phone to take it off every list (its history stays; <strong>Switch on</strong> brings it back). The tab has its own switch,
-  <code>WHATSAPP_DEVICES_ENABLED</code>. These marks, ads and requests are not in the backup. Link clicks and an advertiser report come in a later release.</div>
+  those who may manage plans, reposts and the Ad report, and <strong>Switch off</strong> a phone to take it off every list (its history stays; <strong>Switch on</strong> brings it back). The tab has its own switch,
+  <code>WHATSAPP_DEVICES_ENABLED</code>. These marks, the ad link counters and the requests are not in the backup. The <code>/go/</code> link is the one public address of this tab: it stores only a daily click count per push and list.</div>
 </section>
 
 <!-- 12 -->

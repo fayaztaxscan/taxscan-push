@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useApi, type ApiError, type RequestOptions } from '../composables/useApi';
+import { rowChips, type PromoCard } from '../composables/deviceView';
+import WaAdCard from '../components/WaAdCard.vue';
 
 /**
  * WhatsApp "Premium group" (brief 2026-12-03-whatsapp-premium-group): every taxscan.in article captured in the last 48 hours, newest
  * first, each with a ready WhatsApp post, so the team can paste a pair of stories into the paid readers' groups every 15-20 minutes.
  * Nothing is sent from here; Posted / Skip marks are shared by the whole team. The post text is built on the server and is copied
  * verbatim: this screen never assembles or edits a link.
+ *
+ * Ads (2026-12-10): a course, product or page push scheduled in Compose is listed here too, marked "Ad", with its own Posted / Skip. It is never
+ * part of "Copy next 2": the ad card below the pair (WaAdCard.vue, shared with every device list) is where the next ad is copied and marked.
  */
 type Status = 'TODO' | 'POSTED' | 'SKIPPED';
 type Row = {
@@ -22,10 +27,13 @@ type Row = {
   actedAt: string | null;
   /** The exact WhatsApp post, built on the server. Copy uses it verbatim. */
   text: string;
+  /** true = a course / product / page push (an ad): marked "Ad", kept out of Copy next 2, offered on the ad card. */
+  ad?: boolean;
+  kind?: 'course' | 'product' | 'page';
 };
 type Next2 = { keys: string[]; text: string } | null;
 type Counts = { todo: number; posted: number; skipped: number; all: number };
-type ListResponse = { rows: Row[]; next2: Next2; counts: Counts };
+type ListResponse = { rows: Row[]; next2: Next2; counts: Counts; adCard?: PromoCard };
 type Filter = 'todo' | 'posted' | 'skipped' | 'all';
 
 const api = useApi();
@@ -39,6 +47,7 @@ const MARK_REQUEST: RequestOptions = {
 // ---- State ------------------------------------------------------------------------------------------------------------
 const rows = ref<Row[]>([]);
 const next2 = ref<Next2>(null);
+const adCard = ref<PromoCard | null>(null);
 const counts = ref<Counts>({ todo: 0, posted: 0, skipped: 0, all: 0 });
 const filter = ref<Filter>('todo');
 const loaded = ref(false); // the first list has arrived (an empty list is an answer; "not yet" is not)
@@ -149,6 +158,7 @@ async function load(quiet = false): Promise<boolean> {
     const anchor = scrollAnchor();
     rows.value = data.rows;
     next2.value = data.next2;
+    adCard.value = data.adCard ?? null;
     counts.value = data.counts;
     loaded.value = true;
     updatedAt.value = new Date();
@@ -423,6 +433,14 @@ function markedLine(r: Row): string {
 }
 const statusWord = (s: Status): string => (s === 'TODO' ? 'To do' : s === 'POSTED' ? 'Posted' : 'Skipped');
 
+// The ad card (WaAdCard.vue) marks through its own call and asks for a reload; `marking` holds the background refresh meanwhile.
+const reloadAfterAd = async (): Promise<void> => {
+  await load(true);
+};
+function onAdBusy(on: boolean): void {
+  marking.value += on ? 1 : -1;
+}
+
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 onMounted(() => {
   void load();
@@ -450,7 +468,8 @@ onBeforeUnmount(() => {
     </div>
     <p class="muted wa-rule" style="font-size: 13px; margin: 4px 0 12px">
       Every article captured in the last 48 hours, newest first. Copy the next two, paste them into the paid readers' groups, then mark
-      them posted. The whole team sees the marks. Links carry tracking — don't edit them.
+      them posted. Ads (courses, products and pages) are posted on their own, from the ad card. The whole team sees the marks. Links carry
+      tracking — don't edit them.
     </p>
 
     <!-- Read out by screen readers: copy confirmations and mark results. -->
@@ -515,6 +534,17 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <!-- The ad: posted on its own, a little later (never part of the pair). -->
+    <WaAdCard
+      v-if="adCard"
+      :card="adCard"
+      :list="{ kind: 'premium' }"
+      :loaded="loaded"
+      :problem="!!loadProblem && !loaded"
+      :reload="reloadAfterAd"
+      @busy="onAdBusy"
+    />
+
     <div class="wa-controls">
       <div class="wa-chips" role="group" aria-label="Filter by status">
         <button
@@ -549,7 +579,9 @@ onBeforeUnmount(() => {
             </td>
             <td class="cell-lead wa-head">
               <span class="wa-headline">{{ r.headline }}</span>
-              <div v-if="r.category" class="wa-cat"><span class="wa-kind">{{ r.category }}</span></div>
+              <div v-if="rowChips(r).length" class="wa-cat">
+                <span v-for="c in rowChips(r)" :key="c.text" class="wa-kind" :class="{ 'wa-ad-badge': c.ad }" :title="c.ad ? 'An ad: posted on its own, not with the articles' : undefined">{{ c.text }}</span>
+              </div>
               <div v-if="copyFail && copyFail.key === r.articleKey" class="wa-fallback">
                 <p class="muted" role="alert">Could not copy automatically. Select this text and copy it.</p>
                 <textarea
@@ -762,6 +794,14 @@ onBeforeUnmount(() => {
 }
 .wa-cat {
   margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.wa-kind.wa-ad-badge {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
 }
 .wa-kind {
   display: inline-block;

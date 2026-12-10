@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { apiErrorMessage, DISPATCH_TIMEOUT_MS, PUSH_REQUEST, useApi } from '../composables/useApi';
 import type { ApiError, RequestOptions } from '../composables/useApi';
 import { useAuth } from '../composables/useAuth';
 import { useTestDevice } from '../composables/useTestDevice';
 import ConfirmPush from '../components/ConfirmPush.vue';
+import { composeFill, copiedFromLine, readComposeQuery, schedulePrefill, type ComposeCopy } from '../composables/scheduleAgain';
 
 type DispatchResult = {
   campaignId: string;
@@ -18,6 +20,8 @@ type DispatchResult = {
 };
 
 const api = useApi();
+const route = useRoute();
+const router = useRouter();
 const { user } = useAuth();
 const testDevice = useTestDevice();
 // Destructure so the refs auto-unwrap in the template (testDevice.x would stay a Ref).
@@ -275,6 +279,7 @@ async function send() {
     // Same for the unticked pages: they were for that push only, so the next one starts with every page ticked. Not watched, so the
     // one-time id is untouched and pressing Send again on the unchanged text still meets the server's duplicate_send refusal.
     socialOff.value = [];
+    copiedFrom.value = null;
   } catch (e) {
     errorBanner.value = apiErrorMessage(e);
     // An unticked page that is no longer in use: the server refused and sent nothing. Its message is shown as it came; re-read the list
@@ -308,15 +313,69 @@ async function sendToMyDevice() {
   }
 }
 
-onMounted(() => {
+// ---- "Schedule again": Compose opens pre-filled from an earlier push (Campaigns → Schedule again → Everywhere) -----------------
+// The query is `?from=<campaign id>&at=<ISO time>`. It is read once and removed from the address at once, so a refresh or a Back never
+// fills the form a second time. The copy is read-only on the server: nothing is created until the sender presses Schedule, and every
+// check of an ordinary send (night rule, duplicate send, picture rules, allowlist) runs then. Breaking and Force are never copied, and the
+// one-time send id is fresh, so the repeat is a NEW send and not a duplicate of the first.
+const copiedFrom = ref<string | null>(null);
+const copyTimeNote = ref<string | null>(null);
+const copyProblem = ref<string | null>(null);
+
+async function applyCopyFromQuery(): Promise<void> {
+  const q = readComposeQuery(route.query);
+  if (!q) return;
+  await router.replace({ path: route.path, query: {} });
+  try {
+    const copy = await api.get<ComposeCopy>(`/api/campaigns/${encodeURIComponent(q.from)}/compose-copy`);
+    const fill = composeFill(copy);
+    title.value = fill.title;
+    body.value = fill.body;
+    url.value = fill.url;
+    icon.value = fill.icon;
+    targetMode.value = fill.targetMode;
+    selectedTopics.value = fill.topics;
+    breaking.value = false;
+    force.value = false;
+    // Only the pages still on the list can be unticked; one that has gone is simply not shown.
+    const known = new Set(socialPages.value.map((p) => p.key));
+    socialOff.value = fill.socialOff.filter((k) => known.has(k));
+    // The picture only while pictures are on here; a copy with none says nothing about it.
+    picture.value = pictureOn.value && fill.picture ? { id: fill.picture.id, url: fill.picture.url, width: 0, height: 0, size: 0, deduped: false } : null;
+    pictureError.value = null;
+    scheduleMode.value = 'later';
+    const when = schedulePrefill(q.at, Date.now(), -new Date(q.at).getTimezoneOffset());
+    scheduledAtLocal.value = when.local;
+    copyTimeNote.value = when.problem;
+    requestId.value = null; // a fresh one-time id is made at Send
+    copiedFrom.value = fill.title;
+  } catch (e) {
+    copiedFrom.value = null;
+    copyProblem.value =
+      (e as ApiError)?.status === 404
+        ? `${apiErrorMessage(e)} Compose is empty: start a new push below.`
+        : 'Could not copy that push, so Compose is empty. Start a new push below, or go back and try again.';
+  }
+}
+
+onMounted(async () => {
   void testDevice.refresh();
-  void loadSocialPages();
+  // The Post-to list first: the copy's unticked pages are matched against it.
+  await loadSocialPages();
+  await applyCopyFromQuery();
 });
 </script>
 
 <template>
   <main class="page">
     <h1 class="section-title">Compose &amp; send</h1>
+
+    <!-- "Schedule again" (Campaigns): the form below was filled in from an earlier push. Nothing exists until Schedule is pressed. -->
+    <div v-if="copiedFrom" class="banner ok" role="status" data-testid="copied-from">
+      <p class="banner-lead">{{ copiedFromLine(copiedFrom) }}</p>
+      <p v-if="copyTimeNote" class="banner-detail">{{ copyTimeNote }}</p>
+    </div>
+    <div v-else-if="copyProblem" class="banner warn" role="alert" data-testid="copy-problem">{{ copyProblem }}</div>
 
     <div class="card">
       <div class="form-row">
@@ -367,9 +426,10 @@ onMounted(() => {
             />
             <p v-if="pictureUploading" class="muted pic-note">Uploading…</p>
             <template v-if="picture && pictureSrc">
-              <p class="pic-info">
+              <p v-if="picture.width" class="pic-info">
                 {{ picture.width }} × {{ picture.height }} px, {{ Math.ceil(picture.size / 1024) }} KB
               </p>
+              <p v-else class="pic-info muted">Copied from the earlier push.</p>
               <div class="pic-actions">
                 <a class="btn btn-mini" :href="pictureSrc" download>Download</a>
                 <button type="button" class="btn btn-mini" :disabled="submitting" @click="removePicture">Remove</button>

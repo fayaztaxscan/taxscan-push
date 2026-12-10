@@ -5,6 +5,7 @@ import { isPublicArticleCampaign } from '../social/publicCampaign';
 import { articleContentOf, cleanHeadline } from './postText';
 import { istDay, istDayBounds, istTime } from './queue';
 import type { Actor } from './devices';
+import { pushKindOf } from './pushText';
 import type { ArticleHit, Person, QuickPicks, RepostInput, RepostRequestView, RowStatus } from './deviceTypes';
 
 /**
@@ -139,7 +140,11 @@ type RequestWith = Awaited<ReturnType<typeof loadRequests>>[number];
 async function loadRequests(where: object) {
   return prisma.whatsAppRepostRequest.findMany({
     where,
-    include: { requestedBy: { select: { id: true, email: true } }, targets: { include: { device: { select: { name: true } }, actedBy: { select: { id: true, email: true } } }, orderBy: { id: 'asc' } } },
+    include: {
+      requestedBy: { select: { id: true, email: true } },
+      targets: { include: { device: { select: { name: true } }, actedBy: { select: { id: true, email: true } } }, orderBy: { id: 'asc' } },
+      premiumTarget: { include: { actedBy: { select: { id: true, email: true } } } },
+    },
     orderBy: [{ postFrom: 'desc' }, { id: 'desc' }],
     take: 100,
   });
@@ -149,9 +154,17 @@ function view(r: RequestWith): RepostRequestView {
   return {
     id: r.id, headline: r.headline, url: r.url, note: r.note, postFrom: r.postFrom.toISOString(), postFromTime: istTime(r.postFrom),
     requestedBy: personOf(r.requestedBy), cancelled: r.cancelledAt !== null, createdAt: r.createdAt.toISOString(),
-    targets: r.targets.map((t) => ({ deviceId: t.deviceId, deviceName: t.device.name, status: (t.status ?? 'TODO') as RowStatus, actedBy: personOf(t.actedBy), actedAt: t.actedAt ? t.actedAt.toISOString() : null })),
+    promo: r.campaignId ? { campaignId: r.campaignId, kind: ((k) => (k && k !== 'article' ? k : null))(pushKindOf(r.url)) } : null,
+    targets: [
+      ...r.targets.map((t) => ({ deviceId: t.deviceId as string | null, deviceName: t.device.name, premium: false, status: (t.status ?? 'TODO') as RowStatus, actedBy: personOf(t.actedBy), actedAt: t.actedAt ? t.actedAt.toISOString() : null })),
+      ...(r.premiumTarget
+        ? [{ deviceId: null, deviceName: 'WhatsApp Premium Group', premium: true, status: (r.premiumTarget.status ?? 'TODO') as RowStatus, actedBy: personOf(r.premiumTarget.actedBy), actedAt: r.premiumTarget.actedAt ? r.premiumTarget.actedAt.toISOString() : null }]
+        : []),
+    ],
   };
 }
+
+export { loadRequests as loadRepostRequests, view as repostView };
 
 export type CreateOutcome = { ok: true; request: RepostRequestView; deviceCount: number } | { ok: false; status: 400; error: string; message: string };
 
@@ -184,7 +197,7 @@ export async function listReposts(actor: Actor, now: Date): Promise<RepostReques
   const since = new Date(now.getTime() - 14 * DAY_MS);
   const rows = await loadRequests({
     ...(actor.admin ? {} : { requestedByUserId: actor.id ?? '__none__' }),
-    OR: [{ postFrom: { gte: since } }, { cancelledAt: null, targets: { some: { status: null } } }],
+    OR: [{ postFrom: { gte: since } }, { cancelledAt: null, OR: [{ targets: { some: { status: null } } }, { premiumTarget: { status: null } }] }],
   });
   return rows.map(view);
 }
@@ -196,11 +209,15 @@ export async function cancelRepost(id: string, actor: Actor, now: Date): Promise
   const r = await prisma.whatsAppRepostRequest.findUnique({ where: { id }, select: { id: true, requestedByUserId: true } });
   if (!r) return { ok: false, status: 404, error: 'not_found', message: 'That request does not exist.' };
   if (!actor.admin && r.requestedByUserId !== actor.id) return { ok: false, status: 403, error: 'forbidden', message: 'Only the person who asked, or an administrator, can cancel this.' };
-  const open = await prisma.whatsAppRepostTarget.count({ where: { requestId: id, status: null } });
-  if (open === 0) return { ok: false, status: 409, error: 'nothing_open', message: 'Every device has already finished this one.' };
-  const [del] = await prisma.$transaction([
+  const [open, openPremium] = await Promise.all([
+    prisma.whatsAppRepostTarget.count({ where: { requestId: id, status: null } }),
+    prisma.whatsAppPremiumTarget.count({ where: { requestId: id, status: null } }),
+  ]);
+  if (open + openPremium === 0) return { ok: false, status: 409, error: 'nothing_open', message: 'Every list has already finished this one.' };
+  const [del, delPremium] = await prisma.$transaction([
     prisma.whatsAppRepostTarget.deleteMany({ where: { requestId: id, status: null } }),
+    prisma.whatsAppPremiumTarget.deleteMany({ where: { requestId: id, status: null } }),
     prisma.whatsAppRepostRequest.update({ where: { id }, data: { cancelledAt: now } }),
   ]);
-  return { ok: true, removed: del.count };
+  return { ok: true, removed: del.count + delPremium.count };
 }

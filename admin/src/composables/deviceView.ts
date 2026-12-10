@@ -5,26 +5,24 @@
  * Everything on this screen is IST. The server speaks UTC instants; people read and type Indian time, so every conversion in either
  * direction lives here. The client never builds a post, a link or an ad choice: those come from the server verbatim.
  */
-import type { AdDisplayStatus, AdInput, AdView, AdWindow, DeviceRepostRow, RepostRequestView, RowStatus } from '../../../src/services/whatsapp/deviceTypes';
+import type { DeviceRepostRow, PromoCard, RepostRequestView, RowStatus } from '../../../src/services/whatsapp/deviceTypes';
 
 export type {
-  AdDisplayStatus,
-  AdInput,
-  AdsResult,
-  AdView,
-  AdWindow,
+  AdReport,
+  AgainOptions,
   ArticleHit,
-  Bundle,
   BundleItemRef,
-  DeviceAdView,
   DeviceList,
   DeviceRepostRow,
   DeviceRow,
   DeviceSummary,
   ManageResult,
   MeResult,
+  NextArticles,
   Person,
   PlanOverview,
+  PromoCard,
+  PromoPicker,
   QuickPicks,
   RepostInput,
   RepostRequestView,
@@ -151,13 +149,6 @@ export function slugProblem(slug: string): string | null {
 export function statusWord(s: RowStatus): string {
   return s === 'TODO' ? 'To do' : s === 'POSTED' ? 'Posted' : 'Skipped';
 }
-export const AD_STATUS_LABEL: Record<AdDisplayStatus, string> = {
-  DRAFT: 'Draft',
-  SCHEDULED: 'Scheduled',
-  LIVE: 'Live',
-  PAUSED: 'Paused',
-  ENDED: 'Ended',
-};
 /** "Course", "Shop", "Page"; null for an ordinary article (no label needed). */
 export function kindLabel(kind: 'article' | 'course' | 'product' | 'page' | undefined): string | null {
   return kind === 'course' ? 'Course' : kind === 'product' ? 'Shop' : kind === 'page' ? 'Page' : null;
@@ -179,118 +170,63 @@ export function canCancelRequest(req: Pick<RepostRequestView, 'cancelled' | 'req
   return isAdmin || (!!meId && req.requestedBy?.id === meId);
 }
 
-// ---- Ads --------------------------------------------------------------------------------------------------------------
+// ---- The ad card and the "Ad" rows ------------------------------------------------------------------------------------
+//
+// An ad is a course, product or page push scheduled in Compose. The server picks which one is next on a list and builds its text and
+// tracked link (`PromoCard`); this file only words what the card says and works out which call a mark makes.
 
-/** The buttons an ad row offers. Activate = POST /ads/:id/status SCHEDULED. */
-export type AdActions = { edit: boolean; activate: 'Schedule' | 'Resume' | 'Activate' | null; pause: boolean; end: boolean };
-export function adActions(ad: Pick<AdView, 'status' | 'displayStatus'>): AdActions {
-  const past = ad.displayStatus === 'ENDED';
-  return {
-    // A stored SCHEDULED ad past its end shows Ended: changing its dates is how it comes back, so Edit stays.
-    edit: true,
-    activate: ad.status === 'DRAFT' ? 'Schedule' : ad.status === 'PAUSED' ? 'Resume' : ad.status === 'ENDED' ? 'Activate' : null,
-    pause: ad.status === 'SCHEDULED' && !past,
-    end: ad.status !== 'ENDED' && !past,
-  };
+export type PromoKind = 'course' | 'product' | 'page';
+/** "Course", "Product", "Page": the chip on the ad card. */
+export function promoKindLabel(kind: PromoKind | null | undefined): string {
+  return kind === 'course' ? 'Course' : kind === 'product' ? 'Product' : kind === 'page' ? 'Page' : '';
 }
 
-export type AdFormWindow = { from: string; to: string };
-/** The Ads form as the person fills it: IST date-times and plain strings, converted only by `adFormToInput`. */
-export type AdForm = {
-  title: string;
-  advertiser: string;
-  text: string;
-  url: string;
-  imageId: string | null;
-  startsAt: string;
-  endsAt: string;
-  dailyCap: string;
-  windows: AdFormWindow[];
-  allDevices: boolean;
-  deviceIds: string[];
-};
-
-export function emptyAdForm(nowMs: number = Date.now()): AdForm {
-  return { title: '', advertiser: '', text: '', url: '', imageId: null, startsAt: istLocalNowRounded(nowMs), endsAt: '', dailyCap: '', windows: [], allDevices: true, deviceIds: [] };
-}
-export function adToForm(ad: AdView): AdForm {
-  return {
-    title: ad.title,
-    advertiser: ad.advertiser,
-    text: ad.text,
-    url: ad.url ?? '',
-    imageId: ad.imageId,
-    startsAt: isoToIstLocal(ad.startsAt),
-    endsAt: isoToIstLocal(ad.endsAt),
-    dailyCap: ad.dailyCap === null ? '' : String(ad.dailyCap),
-    windows: ad.windows.map((w) => ({ from: w.from, to: w.to })),
-    allDevices: ad.allDevices,
-    deviceIds: [...ad.deviceIds],
-  };
+/** The status line of the ad card: "Ad due now", or how many more articles the list still posts first. Empty when there is no ad waiting. */
+export function adStatusLine(card: Pick<PromoCard, 'promo' | 'due' | 'afterMore'>): string {
+  if (!card.promo) return '';
+  if (card.due) return 'Ad due now';
+  return `Ad after ${plural(card.afterMore, 'more article', 'more articles')}`;
 }
 
-const HM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-/** Windows left empty are dropped (a blank row is not a mistake); a half-filled or backwards one is. */
-export function cleanWindows(windows: AdFormWindow[]): { windows: AdWindow[]; problem: string | null } {
-  const out: AdWindow[] = [];
-  for (const w of windows) {
-    const from = w.from.trim();
-    const to = w.to.trim();
-    if (!from && !to) continue;
-    if (!HM_RE.test(from) || !HM_RE.test(to)) return { windows: [], problem: 'Fill in both times of each time window, or remove it.' };
-    if (from >= to) return { windows: [], problem: `A time window must end after it starts (${from}–${to}). Use two windows to cross midnight.` };
-    out.push({ from, to });
-  }
-  return { windows: out, problem: null };
+/** The heading of the ad card in one line: "Next ad: <title>", or "Again: <title> — asked by <name>" for a senior's Schedule again (+ " · note"). */
+export function adHeadline(promo: NonNullable<PromoCard['promo']>): string {
+  if (!promo.again) return `Next ad: ${promo.title}`;
+  const by = promo.again.askedBy ? ` — asked by ${promo.again.askedBy}` : '';
+  return `Again: ${promo.title}${by}${promo.again.note ? ` · ${promo.again.note}` : ''}`;
 }
+
+/** Where a mark of the ad goes: a device's list, or the WhatsApp Premium Group's. */
+export type AdListRef = { kind: 'device'; deviceId: string } | { kind: 'premium' };
+export type MarkRequest = { path: string; body: { key: string; status: RowStatus } | { targetId: string; status: RowStatus } | { status: RowStatus } };
 
 /**
- * The form → the body for POST /ads and PATCH /ads/:id. Catches what is plainly wrong before the round trip, with the same words the
- * server uses where it has them; the server checks everything again (https, host, length, dates). Never builds a link: the
- * destination goes up as typed, and the server makes the tracked one.
+ * The call "Mark ad posted" (status POSTED) and its undo (TODO) make. An ordinary promo is an ordinary row mark (a device: `/mark {key}`; Premium:
+ * `/premium/<key>`); a senior's "Schedule again" has its own target (a device: `/repost-mark {targetId}`; Premium: `/premium/reposts/<targetId>`).
  */
-export function adFormToInput(f: AdForm): { input: AdInput; problem: null } | { input: null; problem: string } {
-  const title = f.title.trim();
-  const advertiser = f.advertiser.trim();
-  const text = f.text.trim();
-  const url = f.url.trim();
-  if (!title) return { input: null, problem: 'Give the ad a title (only your team sees it).' };
-  if (!advertiser) return { input: null, problem: 'Enter the advertiser’s name.' };
-  if (!text) return { input: null, problem: 'Write the post text.' };
-  if (url && !/^https:\/\//i.test(url)) return { input: null, problem: 'The link must start with https://' };
-  if (url.length > 2000) return { input: null, problem: 'The link is too long (2,000 characters at most).' };
-  const startsAt = istLocalToIso(f.startsAt);
-  const endsAt = istLocalToIso(f.endsAt);
-  if (!startsAt) return { input: null, problem: 'Choose when the ad starts (IST).' };
-  if (!endsAt) return { input: null, problem: 'Choose when the ad ends (IST).' };
-  if (new Date(startsAt).getTime() >= new Date(endsAt).getTime()) return { input: null, problem: 'The ad must start before it ends.' };
-  let dailyCap: number | null = null;
-  // `String()`: a number typed into a field Vue has cast (or a caller that passes one) must not crash the trim.
-  const capText = String(f.dailyCap ?? '').trim();
-  if (capText) {
-    const n = Number(capText);
-    if (!Number.isInteger(n) || n < 1) return { input: null, problem: 'The daily cap is a whole number of posts, 1 or more. Leave it empty for no cap.' };
-    dailyCap = n;
+export function adMarkRequest(list: AdListRef, promo: { key: string; again: { targetId: string } | null }, status: RowStatus): MarkRequest {
+  if (list.kind === 'device') {
+    const base = `/api/whatsapp-devices/${encodeURIComponent(list.deviceId)}`;
+    return promo.again
+      ? { path: `${base}/repost-mark`, body: { targetId: promo.again.targetId, status } }
+      : { path: `${base}/mark`, body: { key: promo.key, status } };
   }
-  const w = cleanWindows(f.windows);
-  if (w.problem) return { input: null, problem: w.problem };
-  if (!f.allDevices && f.deviceIds.length === 0) return { input: null, problem: 'Choose which devices the ad runs on, or tick “All active devices”.' };
-  return {
-    problem: null,
-    input: {
-      title,
-      advertiser,
-      text,
-      url: url || null,
-      imageId: f.imageId,
-      startsAt,
-      endsAt,
-      dailyCap,
-      windows: w.windows,
-      allDevices: f.allDevices,
-      deviceIds: f.allDevices ? [] : f.deviceIds,
-    },
-  };
+  return promo.again
+    ? { path: `/api/whatsapp/premium/reposts/${encodeURIComponent(promo.again.targetId)}`, body: { status } }
+    : { path: `/api/whatsapp/premium/${encodeURIComponent(promo.key)}`, body: { status } };
+}
+
+export type RowChip = { text: string; ad: boolean };
+/**
+ * The small labels under a row's headline, in order: "Ad" (a course / product / page push: posted on its own, never in Copy next 2, with its own
+ * Posted / Skip), its kind ("Course", "Shop", "Page"), then the category. An article carries only its category.
+ */
+export function rowChips(r: { ad?: boolean; kind?: 'article' | 'course' | 'product' | 'page'; category?: string | null }): RowChip[] {
+  const out: RowChip[] = [];
+  if (r.ad === true) out.push({ text: 'Ad', ad: true });
+  const kind = kindLabel(r.kind);
+  if (kind) out.push({ text: kind, ad: false });
+  if (r.category) out.push({ text: r.category, ad: false });
+  return out;
 }
 
 // ---- Errors -----------------------------------------------------------------------------------------------------------
@@ -302,7 +238,6 @@ export function errorCode(e: unknown): string | null {
   return typeof body?.error === 'string' ? body.error : null;
 }
 const CODE_WORDS: Record<string, string> = {
-  too_late: 'The 10 minutes to undo this bundle have passed.',
   slug_taken: 'Another device already uses that code. Choose a different one.',
   name_taken: 'Another device already has that name.',
   forbidden: 'You do not have permission to do that.',
@@ -311,14 +246,13 @@ const CODE_WORDS: Record<string, string> = {
   invalid_request: 'Something in the form is not valid. Check it and try again.',
 };
 /**
- * A failed request in plain words. A lost reply says the write may have gone through (never "try again"); `too_late` is always
- * said plainly; otherwise the server's own sentence wins over our fallback for its code, and over the status line.
+ * A failed request in plain words. A lost reply says the write may have gone through (never "try again"); otherwise the server's own
+ * sentence wins over our fallback for its code, and over the status line.
  */
 export function deviceErrorMessage(e: unknown, fallback = 'That did not work. Please try again.'): string {
   const err = e as ErrLike | undefined;
   if (err?.outcomeUnknown) return err.message ?? 'No reply from the server in time.';
   const code = errorCode(e);
-  if (code === 'too_late') return CODE_WORDS.too_late;
   const body = err?.body as { message?: unknown } | undefined;
   if (typeof body?.message === 'string' && body.message.trim()) return body.message.trim();
   if (code && CODE_WORDS[code]) return CODE_WORDS[code];
