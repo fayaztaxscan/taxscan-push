@@ -14,6 +14,8 @@ export type A8Row = {
   views: number;
   push_views: number | null;
   digest_views: number | null;
+  /** Door V v1.2 (10 Dec 2026): views by landing WhatsApp utm_campaign. `{}` = counted, none; null = not counted; absent = an older CMS. */
+  whatsapp_views?: Record<string, number> | null;
   updated_at: string;
 };
 

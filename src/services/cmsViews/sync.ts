@@ -100,15 +100,15 @@ export async function writeViews(rows: ViewRow[], portal: string, now: Date): Pr
         const values = Prisma.join(
           rows.slice(i, i + UPSERT_CHUNK).map(
             (r) =>
-              Prisma.sql`(${randomUUID()}, ${portal}, ${r.articleId}, ${r.canonicalPath}, ${r.externalId}, ${r.date}::date, ${r.views}, ${r.pushViews}, ${r.digestViews}, (${r.cmsUpdatedAt.toISOString()}::timestamptz AT TIME ZONE 'UTC'), (${stamp}::timestamptz AT TIME ZONE 'UTC'))`,
+              Prisma.sql`(${randomUUID()}, ${portal}, ${r.articleId}, ${r.canonicalPath}, ${r.externalId}, ${r.date}::date, ${r.views}, ${r.pushViews}, ${r.digestViews}, ${r.whatsappViews === null ? null : JSON.stringify(r.whatsappViews)}::jsonb, (${r.cmsUpdatedAt.toISOString()}::timestamptz AT TIME ZONE 'UTC'), (${stamp}::timestamptz AT TIME ZONE 'UTC'))`,
           ),
         );
         const res = await tx.$queryRaw<{ inserted: boolean }[]>`
-          INSERT INTO "CmsArticleView" (id, portal, "articleId", "canonicalPath", "externalId", date, views, "pushViews", "digestViews", "cmsUpdatedAt", "fetchedAt")
+          INSERT INTO "CmsArticleView" (id, portal, "articleId", "canonicalPath", "externalId", date, views, "pushViews", "digestViews", "whatsappViews", "cmsUpdatedAt", "fetchedAt")
           VALUES ${values}
           ON CONFLICT (portal, "articleId", date) DO UPDATE SET
             "canonicalPath" = EXCLUDED."canonicalPath", "externalId" = EXCLUDED."externalId", views = EXCLUDED.views,
-            "pushViews" = EXCLUDED."pushViews", "digestViews" = EXCLUDED."digestViews",
+            "pushViews" = EXCLUDED."pushViews", "digestViews" = EXCLUDED."digestViews", "whatsappViews" = EXCLUDED."whatsappViews",
             "cmsUpdatedAt" = EXCLUDED."cmsUpdatedAt", "fetchedAt" = EXCLUDED."fetchedAt"
           RETURNING (xmax = 0) AS inserted`;
         inserted += res.filter((r) => r.inserted).length;

@@ -105,8 +105,8 @@
   </div>
   <div class="cover-meta">
     Admin URL: <strong>https://push.taxscan.in/admin/</strong> &nbsp;·&nbsp; Audience: editors &amp; administrators
-    &nbsp;·&nbsp; Version 2.49 &nbsp;·&nbsp; Updated 10 December 2026
-    <br>Version 2.48: the app's new name, Taxscan Reach, and how the Home Screen icon picks it up (section 9); the WhatsApp tabs are now WhatsApp Channel and WhatsApp Premium Group.<br>Version 2.49: new <strong>WhatsApp Devices</strong> tab (section 11), and every WhatsApp link now carries <code>utm_medium=whatsapp</code>.
+    &nbsp;·&nbsp; Version 2.50 &nbsp;·&nbsp; Updated 10 December 2026
+    <br>Version 2.48: the app's new name, Taxscan Reach, and how the Home Screen icon picks it up (section 9); the WhatsApp tabs are now WhatsApp Channel and WhatsApp Premium Group.<br>Version 2.49: new <strong>WhatsApp Devices</strong> tab (section 11), and every WhatsApp link now carries <code>utm_medium=whatsapp</code>.<br>Version 2.50: new <strong>WhatsApp</strong> tab on Reports (section 8) &mdash; reads by WhatsApp device, channel and premium group.
   </div>
 </div>
 
@@ -122,7 +122,7 @@
   <li><span class="n">5</span> Today — the first screen you see</li>
   <li><span class="n">6</span> The Review queue — your main task</li>
   <li><span class="n">7</span> Sending a notification yourself (Compose)</li>
-  <li><span class="n">8</span> The other screens — Campaigns, Reports, Reads, Surfaces &amp; Audience</li>
+  <li><span class="n">8</span> The other screens — Campaigns, Reports, Reads, Surfaces, Audience &amp; WhatsApp</li>
   <li><span class="n">9</span> The email digest — the Digests screen</li>
   <li><span class="n">10</span> Digest ads and templates</li>
   <li><span class="n">11</span> The WhatsApp channel</li>
@@ -474,7 +474,7 @@ notification will look before sending it to anyone.</p>
     <tr><td><strong>LinkedIn</strong></td><td>Whether each pushed article reached the Taxscan LinkedIn page, with Retry and Skip for a failed post. See section 12.</td></tr>
     <tr><td><strong>Facebook</strong></td><td>Whether each pushed article reached the Taxscan Facebook page (and the Shopscan and Academy pages, when they are in use), with Retry and Skip for a failed post, and (administrators) Check connection and Resume. See section 13.</td></tr>
     <tr><td><strong>Telegram</strong></td><td>Whether each push reached the Taxscan Telegram channel, with Retry and Skip for a failed post, and (administrators) Check connection and Resume. See section 14.</td></tr>
-    <tr><td><strong>Reports</strong></td><td>The <strong>coverage report</strong> (what we published, by category and by court), the <strong>Reads report</strong> (what readers actually opened) the <strong>Surfaces report</strong> (what Google picked up in Discover, in Search's News tab and in Google News) and the <strong>Audience report</strong> (how many people receive our notifications, and how that number moves). See below.</td></tr>
+    <tr><td><strong>Reports</strong></td><td>The <strong>coverage report</strong> (what we published, by category and by court), the <strong>Reads report</strong> (what readers actually opened) the <strong>Surfaces report</strong> (what Google picked up in Discover, in Search's News tab and in Google News) the <strong>Audience report</strong> (how many people receive our notifications, and how that number moves) and the <strong>WhatsApp report</strong> (which WhatsApp link &mdash; which phone, the channel or the premium group &mdash; brought readers to the site). See below.</td></tr>
     <tr><td><strong>Digests</strong></td><td>The daily email digest: preview, approve, hold or send it, and its last 14 days. See section 9. <span class="muted">Ads and Templates (open to everyone signed in) are in section 10.</span></td></tr>
     <tr><td><strong>Activity</strong> <span class="muted">(Admins only)</span></td><td>A record of who did what and when (logins, sends, approvals, user changes). Useful for accountability and tracing "who sent that?".</td></tr>
     <tr><td><strong>Users</strong> <span class="muted">(Admins only)</span></td><td>Add teammates by email invite or with a temporary password, change their role, or deactivate them. New members get a link to set their own password. When signing in with the Taxscan CMS is switched on, a <strong>CMS</strong> column also shows who has linked their CMS account, with an <em>Unlink CMS</em> button (section 15).</td></tr>
@@ -719,6 +719,38 @@ sent. <strong>Share it:</strong> <em>Download image</em> or <em>Copy image</em> 
 makes a summary card: the active number, its movement, <strong>Gained</strong> and <strong>Lost</strong>, where this
 period's gains came from — <strong>all four sources, always in the same order with New people (prompt) first</strong>,
 a source with none showing 0 — and the net change over the last few periods.</p>
+
+<h3>The WhatsApp tab &mdash; which WhatsApp link brought the readers</h3>
+<p>Every link we post on WhatsApp is tagged with where it was posted: each staff phone's links end in
+<code>utm_campaign=whatsapp-&lt;device code&gt;</code> (for example <code>whatsapp-blue</code>), the channel's in
+<code>whatsapp-channel</code> and the premium group's in <code>whatsapp-premium</code>. This tab shows <strong>how many article views came in through
+each of them</strong>, so you can read the results <strong>by device</strong>. Anyone with a login can open it.</p>
+<ul>
+  <li><strong>What is counted.</strong> Article views in visits that <em>started</em> on one of our WhatsApp links &mdash; every article page the reader opened in that
+      visit, filed under the tag of the link they arrived on. Readers who are staff, robots and unpublished pages are left out, as on the other reads screens. A tag that
+      is none of ours (a link typed by hand, a misspelt tag) is shown as <strong>Other / mistyped tags</strong>; a device's tag shows the device's <strong>name</strong>, and a
+      tag with no device behind it shows as written.</li>
+  <li><strong>Counted from 15 October 2026.</strong> The site started telling us the WhatsApp split on that day. Earlier days, and a day the site has not
+      calculated yet, are <strong>not counted &mdash; they are not zero</strong>: they show as <strong>&ldquo;&mdash;&rdquo;</strong> (a hatched gap on the chart) and
+      add nothing to any total. The tab says how many days of the chosen range are counted. A day with no WhatsApp reads at all is a real <strong>0</strong>.</li>
+  <li><strong>Choosing the period.</strong> <strong>Last 7 days</strong>, <strong>Last 30 days</strong>, <strong>Last 90 days</strong> or <strong>Custom&hellip;</strong> &mdash; a <em>From</em> and <em>To</em>
+      date, up to 400 days. Then show it <strong>By day</strong>, <strong>By week</strong> (Monday to Sunday) or <strong>By month</strong>. Days are Indian time. Today is still filling, so the last
+      bar is marked as partly counted.</li>
+  <li><strong>The headline</strong> is all WhatsApp views in the period and how it moved against <strong>the same number of days immediately before it</strong> (that
+      earlier span may be only partly counted, and the screen says so).</li>
+  <li><strong>The chart</strong> (<em>WhatsApp views by tag</em>) stacks the views of each tag over time, with a hatched gap where days are not counted. Each tag keeps its own
+      colour from one range to the next; when there are many small tags they are grouped in grey on the chart only. <strong>By tag</strong> is the table of exact figures: <em>Views</em>,
+      <em>Change</em> against the earlier period, <em>Of WhatsApp</em> (its share of all WhatsApp views) and <em>Of all views</em> (its share of all article views). <strong>Views by day</strong>
+      (or by week or month) sets each tag against each period, with a <em>Total</em> column and an <em>All WhatsApp</em> row.</li>
+  <li><strong>Most-read articles by tag.</strong> Tap a tag to see its ten most-read articles in the period. The headline is the one we pushed when we pushed it (marked
+      <strong>Pushed by us</strong>), otherwise it is read from the address.</li>
+  <li><strong>Share it:</strong> <em>Download image</em> / <em>Copy image</em> (on a phone, <em>Share image</em>) makes a summary card: the total, its change and the five biggest tags.</li>
+</ul>
+<div class="box info"><span class="box-t">Reading it fairly</span>
+  A phone that posts into hundreds of groups can show few reads because its links are posted at a quiet hour, or because the same story already went out on
+  another phone &mdash; compare devices over weeks, not days. The figures are copied from the site every two hours and the site can revise a day, so a recent day may
+  still move. The tab needs the site's reads feed (<code>READS_SOURCE=cms</code>); without it the tab says <em>&ldquo;WhatsApp reads come from the CMS feed.&rdquo;</em> The figures are not in the
+  backup: they are copied again from the site.</div>
 
 <h3>If the Reports screen shows an amber notice</h3>
 <p>The weekly and monthly coverage reports are also emailed automatically. If one of those scheduled emails fails to
@@ -1608,7 +1640,7 @@ brief CMS outage does <strong>not</strong> do this &mdash; if Push cannot get an
   strategy — reach out to your administrator.</div>
 
 <p class="muted" style="margin-top:26px; text-align:center; border-top:1px solid #e2e8f0; padding-top:12px">
-  Taxscan Reach · Admin User Guide · Version 2.49 · Updated 10 December 2026
+  Taxscan Reach · Admin User Guide · Version 2.50 · Updated 10 December 2026
 </p>
 </section>
 

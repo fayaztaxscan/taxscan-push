@@ -447,6 +447,8 @@ model CmsArticleView {
   views         Int
   pushViews     Int?
   digestViews   Int?
+  // door V v1.2 `whatsapp_views`: { "whatsapp-blue": 12, "other": 1 } (keys > 0 only). {} = counted, none; null = NOT counted (never 0).
+  whatsappViews Json?
   cmsUpdatedAt  DateTime
   fetchedAt     DateTime @default(now())
 
