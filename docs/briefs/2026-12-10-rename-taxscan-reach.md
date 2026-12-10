@@ -70,3 +70,19 @@ Each one must PASS in the REPORT.
 - The Dashboard → Today change (brief `2026-12-03-today-screen`) is the precedent for a UI-wide relabel.
 - iOS reads `apple-mobile-web-app-title` at "Add to Home Screen" only; Android Chrome re-reads the manifest and updates
   `name`/`short_name` for an installed app whose identity (start_url / id) is unchanged.
+
+## Follow-up 1 (owner, 10 Dec): clearer WhatsApp names
+> "Under the menu Push, the item 'Whatsapp' is actually Taxscan Channel in Whatsapp. The naming is confusing. Similarly,
+> 'Premium group' is actually Whatsapp Premium Group."
+
+Text only, same branch and REPORT:
+- Menu (`admin/src/composables/useNavSections.ts`): `WhatsApp` → **WhatsApp Channel**; `Premium group` → **WhatsApp Premium Group**.
+  Check the tab row still fits at desktop widths and on phones (≤720 px); screenshot both.
+- Screen headings: `WhatsApp.vue` heading → "WhatsApp Channel" (Taxscan's WhatsApp channel); `WhatsAppPremium.vue` heading
+  "WhatsApp · Premium group" → "WhatsApp Premium Group"; its 404 message wording to match.
+- Today screen (`src/services/today.ts` ~162/275): labels "Premium group" / "Open Premium group" / "Open WhatsApp" →
+  "WhatsApp Premium Group" / "Open WhatsApp Premium Group" / "Open WhatsApp Channel".
+- Campaigns Channels mark (`Campaigns.vue` ~198) "WhatsApp" → "WhatsApp Channel" (that mark means the channel).
+- Guide: same names wherever these two screens are named.
+- Out: routes (`/whatsapp`, `/whatsapp-premium`), flags, UTMs (`whatsapp-channel`, `whatsapp-premium`), tables.
+- Acceptance: 8. menu, both headings and Today show the new names (screenshots); tests asserting the old labels updated.
