@@ -114,3 +114,72 @@ ask chosen devices to post an older article again at a chosen time (this evening
 - Roles: ADMIN and PUBLISHER only (`requireBearerOrUser(['ADMIN','PUBLISHER'])`); membership is our new table, not a role.
 - Night rule does not apply (nothing is sent by us).
 - Devices are phones: the person usually opens the admin on that phone, so the phone layout is the main one.
+
+## Delivery order — owner: "let us go live today" (10 Dec)
+Build in two stages on the same branch so Stage A can ship today:
+- **Stage A (this build, REPORT as usual):** devices + members + Senior tick; per-device lists + marks; per-device UTMs; repost
+  requests with "post from" times; ads with schedule, target devices, caps, windows, rotation, articlesPerAd bundles; Today's plan
+  note + red mark (R1, R2 without the calendar, R3); Post / Ads / Plan tabs. Ad links in Stage A = the destination URL tagged with
+  the device UTMs when it is a Taxscan host, else plain.
+- **Stage B (Follow-up 1, after Stage A is merged):** tracked `/go/` links + click counting, Ad report + CSV + share card (R4),
+  week calendar. Do NOT build Stage B now.
+- **UTM medium:** the CMS counts a visit as WhatsApp only when source or medium is exactly `whatsapp`. Put the device links'
+  medium in ONE constant `WA_DEVICE_UTM_MEDIUM = 'whatsapp'` (planning confirms with the owner; the channel/premium constants are
+  not touched by this build).
+
+## Revision 1 (owner, 10 Dec, before the build started) — ads are the revenue: schedule, rhythm, guidance, proof
+> "Between each article posting the device managers ensure to post an ad, which is where our revenue opportunity is lying.
+> Need to have seamless option for chiefs or seniors to schedule and guide the device managers on this." Owner: "go with
+> recommendation" on the five points below. **This section REPLACES Scope items 4–5 and acceptance test 6.**
+
+**Roles.** *Seniors* = ADMIN + users ticked on the devices screen (the tick is called **"Senior"**; it covers reposts, ads and
+plans). Device managers (assigned users) only copy, share and mark. Ads, schedules and plans are created/edited by seniors only
+(server-checked).
+
+**R1. Rhythm per device.** Each device has `articlesPerAd` (1 or 2; default **1** = an ad between every article), set by seniors.
+The list hands out ready **bundles**: "Copy article + ad" / "Share article + ad" (2 articles + ad when set to 2). The ad in a
+bundle is chosen by the rotation (R2), never by the manager. Plain per-row Copy stays for exceptions.
+
+**R2. Ad schedule.** `WhatsAppAd`: internal title, advertiser name, post text, destination URL (https; **any host allowed, but
+only via our tracked link, R4**), optional picture (Share on phones), start and end (IST date-time), target devices
+(one/several/all active), optional daily cap per device, optional time-of-day windows (e.g. 17:00–21:00), status
+Draft/Scheduled/Paused/Ended. An ad is *live* on a device when now ∈ [start, end), inside a window if set, under its cap, not
+paused. When several are live on a device they **take turns** (least-posted-today first, then oldest last post) so each
+advertiser gets a fair share. No live ad → bundles fall back to article-only with a one-line warning "No ad scheduled for
+<device> now — tell a senior". Seniors get a **week calendar** (rows = devices, blocks = ads) and a list view.
+
+**R3. Guidance.** Seniors write a **Today's plan** note per device per IST day (≤300 chars; "copy to all devices" option), shown
+at the top of that device's list. A **red mark** on the device list and on the seniors' strip when, today, a device has posted
+more articles than `posted ads × articlesPerAd` allows ("3 articles posted without an ad"). Marking a bundle Posted marks the
+article(s) and the ad in one tap.
+
+**R4. Proof for advertisers.**
+- Every ad post is a row `WhatsAppAdPost` (ad, device, actedBy, postedAt; undo within 10 min deletes it).
+- Each ad × device gets a **tracked short link** `https://push.taxscan.in/go/<code>` (random code ≥ 8 chars, unique, one per
+  ad+device). `GET /go/:code` counts a click (ad, device, IST day; **no IP, no user agent stored**; skip known crawlers incl.
+  WhatsApp's link-preview fetcher `WhatsApp/` and `facebookexternalhit`) → **302 to the saved destination URL**, adding our UTMs
+  (`taxscan-whatsapp / social / whatsapp-<slug>`, `utm_content=ad-<id>`) only when the destination is a Taxscan host. Unknown code
+  → 404. Never redirects anywhere but the stored URL (no open redirect). Rate-limited.
+- **Ad report** per ad: posts and clicks by device and by day, totals, date range; **Download CSV** and a **share card image**
+  (house summary-card style) for the advertiser. Seniors only.
+- Destination URL validated at save: https only, no `user:pass@`, ≤ 2,000 chars. Bundle text carries the `/go/` link (make it
+  pass the allowlist check).
+
+**R5. Screens.** WhatsApp Devices gets tabs: **Post** (device list), **Ads** (seniors: list + calendar + edit), **Plan** (seniors:
+today's notes + red marks across devices), **Ad report** (seniors). Managers see only Post.
+
+**Extra acceptance tests:**
+11. Rhythm: articlesPerAd=1 → bundle = 1 article + 1 ad; =2 → 2 + 1; marking the bundle Posted writes the article marks + one
+    `WhatsAppAdPost`.
+12. Rotation: two live ads on ABD alternate by least-posted-today; a capped ad drops out at its cap; a window ad appears only in
+    its IST window; an ad not targeting Blue never appears on Blue; no live ad → article-only bundle + warning.
+13. Red mark: posted articles > ads × articlesPerAd today → mark with the gap count; clears when ads catch up.
+14. `/go/<code>`: 302 to the stored URL; UTMs added only for Taxscan hosts; click counted per ad/device/day; WhatsApp preview UA
+    and crawlers not counted; unknown code 404; no IP/UA persisted (assert the row shape); rate limit 429.
+15. Ad report totals match rows; CSV columns date, device, posts, clicks; share card renders; a non-senior PUBLISHER gets 403 on
+    Ads / Plan / Report endpoints.
+16. Ad save refuses http://, `user:pass@`, > 2,000 chars, start ≥ end.
+
+**Constraints added:** `/go/` is a PUBLIC route (no auth) — list it as such in the REPORT for the authz sweep; it stores no
+personal data. Tables (suggested) `WhatsAppAd`, `WhatsAppAdDevice`, `WhatsAppAdPost`, `WhatsAppAdLink`, `WhatsAppAdClick` (daily
+counter), `WhatsAppDevicePlan` — additive, not in the backup (say so). Full suite: yes.
