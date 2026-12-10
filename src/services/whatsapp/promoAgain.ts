@@ -3,7 +3,7 @@ import type { Actor } from './devices';
 import { loadRepostRequests, postFromProblem, repostView, REPOST_NOTE_MAX } from './reposts';
 import { isPromoKind } from './pushRows';
 import { pushKindOf } from './pushText';
-import { PREMIUM_LIST_KEY, promoDestination, promoText, type AgainLite, type ListRef } from './promos';
+import { PREMIUM_LIST_KEY, isPostablePromo, promoText, type AgainLite, type ListRef } from './promos';
 import { istTime } from './queue';
 import type { AgainOptions, RepostRequestView, RowStatus } from './deviceTypes';
 import type { PromoRowLite } from './promos';
@@ -78,7 +78,7 @@ const personName = (u: { email: string } | null | undefined): string | null => (
  * This list's open "again" request, oldest ask first: not cancelled, its time has come, this list has not marked it. The post = the push's title + this list's
  * tracked link (made if needed). null = none (or the push is no longer postable).
  */
-export async function openAgainOf(ref: ListRef, now: Date): Promise<AgainLite | null> {
+export async function openAgainOf(ref: ListRef, now: Date, check?: () => void): Promise<AgainLite | null> {
   const base = { postFrom: { lte: now }, cancelledAt: null, campaignId: { not: null } } as const;
   if (ref.kind === 'device') {
     const targets = await prisma.whatsAppRepostTarget.findMany({
@@ -86,38 +86,37 @@ export async function openAgainOf(ref: ListRef, now: Date): Promise<AgainLite | 
       include: { request: { include: { requestedBy: { select: { email: true } } } } },
       orderBy: [{ request: { postFrom: 'asc' } }, { id: 'asc' }],
     });
-    for (const t of targets) {
-      const g = await asAgain(t.id, t.request, ref);
-      if (g) return g;
-    }
-    return null;
+    return firstAgain(targets, ref, check);
   }
   const targets = await prisma.whatsAppPremiumTarget.findMany({
     where: { status: null, request: base },
     include: { request: { include: { requestedBy: { select: { email: true } } } } },
     orderBy: [{ request: { postFrom: 'asc' } }, { id: 'asc' }],
   });
-  for (const t of targets) {
-    const g = await asAgain(t.id, t.request, ref);
-    if (g) return g;
-  }
-  return null;
+  return firstAgain(targets, ref, check);
 }
 
-async function asAgain(
-  targetId: string,
-  r: { campaignId: string | null; headline: string; url: string; note: string | null; postFrom: Date; requestedBy: { email: string } | null },
-  ref: ListRef,
-): Promise<AgainLite | null> {
+type AgainRequest = { campaignId: string | null; headline: string; url: string; note: string | null; postFrom: Date; requestedBy: { email: string } | null };
+
+/**
+ * The first target (oldest ask first) whose push can be posted on this list, built into the card's request. Which one it is needs no database round, so ONE link
+ * lookup is made, for that one pair (a request further down the line gets its link when it becomes the first).
+ */
+async function firstAgain(targets: Array<{ id: string; request: AgainRequest }>, ref: ListRef, check?: () => void): Promise<AgainLite | null> {
+  const t = targets.find((x) => x.request.campaignId && kindOfUrl(x.request.url) && isPostablePromo({ id: x.request.campaignId, title: x.request.headline, url: x.request.url }, ref));
+  return t ? asAgain(t.id, t.request, ref, check) : null;
+}
+
+async function asAgain(targetId: string, r: AgainRequest, ref: ListRef, check?: () => void): Promise<AgainLite | null> {
   const kind = kindOfUrl(r.url);
-  if (!r.campaignId || !kind || promoDestination(r.url, ref) === null) return null;
-  const text = await promoText({ id: r.campaignId, title: r.headline, url: r.url }, ref);
+  if (!r.campaignId || !kind) return null;
+  const text = await promoText({ id: r.campaignId, title: r.headline, url: r.url }, ref, check);
   if (!text) return null;
   return { targetId, campaignId: r.campaignId, headline: r.headline, kind, askedBy: personName(r.requestedBy), note: r.note, postFrom: r.postFrom.toISOString(), postFromTime: istTime(r.postFrom), text };
 }
 
 /** The repeat this list marked posted MOST RECENTLY in the last 48 hours (for "Copy the last ad again"), as a promo row; null = none. */
-export async function lastAgainPostedOf(ref: ListRef, now: Date): Promise<PromoRowLite | null> {
+export async function lastAgainPostedOf(ref: ListRef, now: Date, check?: () => void): Promise<PromoRowLite | null> {
   const since = new Date(now.getTime() - 48 * 3_600_000);
   const base = { campaignId: { not: null }, cancelledAt: null } as const;
   const t =
@@ -131,7 +130,7 @@ export async function lastAgainPostedOf(ref: ListRef, now: Date): Promise<PromoR
   if (!t || !t.actedAt || !t.request.campaignId) return null;
   const kind = kindOfUrl(t.request.url);
   if (!kind) return null;
-  const text = await promoText({ id: t.request.campaignId, title: t.request.headline, url: t.request.url }, ref);
+  const text = await promoText({ id: t.request.campaignId, title: t.request.headline, url: t.request.url }, ref, check);
   if (!text) return null;
   return {
     key: `again:${t.id}`, campaignId: t.request.campaignId, headline: t.request.headline, kind, pushedAt: t.request.postFrom.toISOString(), pushedTime: istTime(t.request.postFrom),

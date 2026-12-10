@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { apiErrorMessage, useApi, type ApiError, type RequestOptions } from '../composables/useApi';
+import { apiErrorMessage, LIST_REQUEST, useApi, type ApiError, type RequestOptions } from '../composables/useApi';
+import { listSlowMessage } from '../composables/listSlow';
 import WhatsAppNudgeCard from '../components/WhatsAppNudgeCard.vue';
 import WaNextCard, { type PairItem, type PairOutcome, type PairRowState } from '../components/WaNextCard.vue';
 
@@ -104,13 +105,13 @@ async function load(): Promise<void> {
   loading.value = true;
   error.value = null;
   try {
-    const data = await api.get<QueueResponse>(`/api/whatsapp/queue?date=${encodeURIComponent(date.value)}`);
+    const data = await api.get<QueueResponse>(`/api/whatsapp/queue?date=${encodeURIComponent(date.value)}`, LIST_REQUEST);
     rows.value = data.rows;
     next2.value = data.next2 ?? null;
     counts.value = data.counts;
     loaded.value = true;
   } catch (e) {
-    error.value = apiErrorMessage(e);
+    error.value = listSlowMessage(e) ?? apiErrorMessage(e);
   } finally {
     loading.value = false;
   }
@@ -533,6 +534,7 @@ tr.wa-done .wa-post {
   white-space: nowrap;
 }
 @media (max-width: 720px) {
+  .toolbar > .btn, /* Refresh: what "Taking too long — tap Refresh" points at */
   .wa-days .btn,
   .wa-chip {
     min-height: 44px;

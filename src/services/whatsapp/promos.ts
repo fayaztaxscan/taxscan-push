@@ -4,7 +4,7 @@ import { isAllowedPushUrl } from '../../lib/urlAllowlist';
 import { pageLinkOf, pageUtmContent, storeLinkOf, storeUtmContent } from '../social/allPushes';
 import { socialImageUrl } from '../social/picture';
 import { WHATSAPP_PREMIUM_SKIP_KEY, whatsappDeviceSkipKey } from '../social/pages';
-import { ensureAdLink, goUrl } from './adLinks';
+import { adLinkKey, ensureAdLinks, goUrl } from './adLinks';
 import { articleContentOf, cleanHeadline } from './postText';
 import type { PromoCard } from './deviceTypes';
 import { withWhatsAppDeviceUtm, withWhatsAppPremiumUtm } from './utm';
@@ -68,10 +68,29 @@ export function promoPostText(title: string, goLink: string): string | null {
   return headline ? `*${headline}*\n\n${goLink}` : null;
 }
 
-/** The post of a promo on a list: its title + this list's tracked link (made now if it does not exist yet). null when the push is not postable. */
-export async function promoText(c: { id: string; title: string; url: string }, ref: ListRef): Promise<string | null> {
-  if (promoDestination(c.url, ref) === null) return null;
-  return promoPostText(c.title, goUrl(await ensureAdLink(c.id, listKeyOf(ref))));
+/** The push a promo post is built from. */
+export type PromoSource = { id: string; title: string; url: string };
+
+/** Can this promo be posted on this list at all? (A postable URL and a headline that is not empty once WhatsApp's formatting characters are removed.) */
+export const isPostablePromo = (c: PromoSource, ref: ListRef): boolean => promoDestination(c.url, ref) !== null && cleanHeadline(c.title) !== '';
+
+/**
+ * The posts of MANY promos on ONE list: title + this list's tracked link, with every missing link made in ONE batch (`ensureAdLinks`: three queries however
+ * many promos; brief 2026-12-10-whatsapp-lists-speed). Keyed by the push's id; null = not postable. Nothing is looked up per row.
+ */
+export async function promoTexts(items: PromoSource[], ref: ListRef, check?: () => void): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  const listKey = listKeyOf(ref);
+  const postable = items.filter((c) => isPostablePromo(c, ref));
+  for (const c of items) out.set(c.id, null);
+  const codes = await ensureAdLinks(postable.map((c) => ({ campaignId: c.id, listKey })), check);
+  for (const c of postable) out.set(c.id, promoPostText(c.title, goUrl(codes.get(adLinkKey({ campaignId: c.id, listKey }))!)));
+  return out;
+}
+
+/** The post of ONE promo on a list: its title + this list's tracked link (made now if it does not exist yet). null when the push is not postable. */
+export async function promoText(c: PromoSource, ref: ListRef, check?: () => void): Promise<string | null> {
+  return (await promoTexts([c], ref, check)).get(c.id) ?? null;
 }
 
 /** Picture URLs for the campaigns that carry one (`Campaign.socialImageId`), keyed by campaign id. No bytes read. */

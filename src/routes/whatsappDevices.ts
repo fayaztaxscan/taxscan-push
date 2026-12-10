@@ -13,6 +13,7 @@ import { AdReportRangeError, adReportCsv, adReportFileName, getAdReport, listPro
 import { againOptions, createPromoAgain } from '../services/whatsapp/promoAgain';
 import { cancelRepost, createRepost, listReposts, quickPicks, searchArticles, REPOST_NOTE_MAX } from '../services/whatsapp/reposts';
 import { istDay } from '../services/whatsapp/queue';
+import { LIST_SLOW_BODY, ListSlowError, runList } from '../services/whatsapp/deadline';
 
 /**
  * WhatsApp Devices (brief 2026-12-10-whatsapp-devices, Stage A). The routes and their response shapes are documented in
@@ -29,6 +30,9 @@ export type WhatsAppDevicesRouterOptions = {
   allPushesFrom?: () => Date | null;
   /** Is the WhatsApp Premium Group list on (it is a target of "Schedule again")? Default `env.whatsapp.premiumEnabled`. */
   premiumEnabled?: () => boolean;
+  /** The time limit of the lists (default 15 s) and the length that makes a load worth a log line (default 2 s); tests make them small. */
+  listDeadlineMs?: () => number;
+  slowListMs?: () => number;
 };
 
 const STAFF = requireBearerOrUser(['ADMIN', 'PUBLISHER']);
@@ -70,12 +74,14 @@ export function createWhatsAppDevicesRouter(o: WhatsAppDevicesRouterOptions = {}
   const portalOf = o.portal ?? devicePortal;
   const rule = () => (o.allPushesFrom ? { allPushesFrom: o.allPushesFrom() } : {});
   const premiumOn = o.premiumEnabled ?? (() => env.whatsapp.premiumEnabled);
+  const limits = () => ({ ...(o.listDeadlineMs ? { deadlineMs: o.listDeadlineMs() } : {}), ...(o.slowListMs ? { slowMs: o.slowListMs() } : {}) });
 
   router.use((_req, res, next) => (enabled() ? next() : void res.status(404).json({ error: 'not_found' })));
 
   const forbidden = (res: Response, message = 'You do not have access to this.') => res.status(403).json({ error: 'forbidden', message });
   const invalid = (res: Response) => res.status(400).json({ error: 'invalid_request' });
   const fail = (res: Response, what: string, err: unknown) => {
+    if (err instanceof ListSlowError) return res.status(503).json(LIST_SLOW_BODY); // a list that ran out of time (logged by `runList`)
     console.error(`[whatsapp] devices ${what} failed`, safeErrorLog(err));
     return res.status(500).json({ error: 'internal_error' });
   };
@@ -105,7 +111,7 @@ export function createWhatsAppDevicesRouter(o: WhatsAppDevicesRouterOptions = {}
     }, what);
 
   // --- Who am I, and what can I open --------------------------------------------------------------------------------------------------
-  router.get('/me', ...gate('any', async (_req, res, actor) => res.json(await myDevices(actor)), 'me'));
+  router.get('/me', ...gate('any', async (_req, res, actor) => res.json(await runList('me', () => myDevices(actor), { ...limits(), rowsOf: (r) => r.devices.length })), 'me'));
   router.get('/manage', ...gate('admin', async (_req, res) => res.json(await getManage()), 'manage'));
 
   // --- Devices (literal paths first, then /:id/…) -------------------------------------------------------------------------------------
@@ -131,7 +137,7 @@ export function createWhatsAppDevicesRouter(o: WhatsAppDevicesRouterOptions = {}
     const now = nowOf();
     const day = typeof req.query.day === 'string' && req.query.day !== '' ? req.query.day : istDay(now);
     if (!DAY.safeParse(day).success || planDayProblem(day, now)) return res.status(400).json({ error: 'invalid_day', message: 'A plan can be read for today or tomorrow.' });
-    return res.json(await getPlanOverview(portalOf(), day, now, rule()));
+    return res.json(await runList('plan', (deadline) => getPlanOverview(portalOf(), day, now, { ...rule(), deadline }), { ...limits(), rowsOf: (r) => r.devices.length }));
   }, 'plan'));
 
   // --- Ads = scheduled Compose pushes (Follow-up 4): the picker and the advertiser report (seniors) -----------------------------------------------
@@ -252,7 +258,7 @@ export function createWhatsAppDevicesRouter(o: WhatsAppDevicesRouterOptions = {}
   }, 'plan set'));
 
   router.get('/:id/list', ...deviceGate(async (_req, res, actor, id) => {
-    const list = await getDeviceList(portalOf(), id, actor, nowOf(), rule());
+    const list = await runList('device', (deadline) => getDeviceList(portalOf(), id, actor, nowOf(), { ...rule(), deadline }), { ...limits(), rowsOf: (r) => (r ? r.rows.length : 0) });
     return list ? res.json(list) : res.status(404).json({ error: 'not_found' });
   }, 'list'));
 

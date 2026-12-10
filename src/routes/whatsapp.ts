@@ -6,6 +6,7 @@ import { safeErrorLog } from '../lib/httpErrors';
 import { dayProblem, getQueue, istDay, markArticle } from '../services/whatsapp/queue';
 import { getPremiumList, markPremium } from '../services/whatsapp/premium';
 import { markPremiumAgain } from '../services/whatsapp/promoAgain';
+import { LIST_SLOW_BODY, ListSlowError, runList } from '../services/whatsapp/deadline';
 
 /**
  * WhatsApp channel queue (brief 2026-11-02-whatsapp-channel-queue). Nothing posts to WhatsApp by itself: this lists the
@@ -33,6 +34,9 @@ export type WhatsAppRouterOptions = {
   portal?: () => string;
   /** Tests inject the all-pushes time; default `env.whatsapp.allPushesFrom`. */
   allPushesFrom?: () => Date | null;
+  /** The time limit of the two lists (default 15 s) and the length that makes a load worth a log line (default 2 s); tests make them small. */
+  listDeadlineMs?: () => number;
+  slowListMs?: () => number;
 };
 
 const STAFF = requireBearerOrUser(['ADMIN', 'PUBLISHER']);
@@ -47,6 +51,7 @@ export function createWhatsAppRouter(o: WhatsAppRouterOptions = {}): Router {
   const portalOf = o.portal ?? (() => env.rss.portal);
   // `undefined` = read env at call time (as today's flags are); a test's injected function wins.
   const rule = () => (o.allPushesFrom ? { allPushesFrom: o.allPushesFrom() } : {});
+  const limits = () => ({ ...(o.listDeadlineMs ? { deadlineMs: o.listDeadlineMs() } : {}), ...(o.slowListMs ? { slowMs: o.slowListMs() } : {}) });
 
   // Each list answers 404 BEFORE any auth when its own flag is off; everything else under /api/whatsapp follows the queue's flag, as before.
   router.use((req, res, next) => {
@@ -60,8 +65,9 @@ export function createWhatsAppRouter(o: WhatsAppRouterOptions = {}): Router {
       const raw = typeof req.query.date === 'string' && req.query.date !== '' ? req.query.date : istDay(now);
       const problem = dayProblem(raw, now);
       if (problem) return res.status(400).json({ error: 'invalid_date', message: problem });
-      return res.json(await getQueue(portalOf(), raw, rule()));
+      return res.json(await runList('channel', (deadline) => getQueue(portalOf(), raw, { ...rule(), deadline }), { ...limits(), rowsOf: (r) => r.rows.length }));
     } catch (err) {
+      if (err instanceof ListSlowError) return res.status(503).json(LIST_SLOW_BODY);
       console.error('[whatsapp] queue failed', safeErrorLog(err));
       return res.status(500).json({ error: 'internal_error' });
     }
@@ -86,8 +92,9 @@ export function createWhatsAppRouter(o: WhatsAppRouterOptions = {}): Router {
 
   router.get('/premium', STAFF, async (_req, res) => {
     try {
-      return res.json(await getPremiumList(portalOf(), nowOf(), rule()));
+      return res.json(await runList('premium', (deadline) => getPremiumList(portalOf(), nowOf(), { ...rule(), deadline }), { ...limits(), rowsOf: (r) => r.rows.length }));
     } catch (err) {
+      if (err instanceof ListSlowError) return res.status(503).json(LIST_SLOW_BODY);
       console.error('[whatsapp] premium list failed', safeErrorLog(err));
       return res.status(500).json({ error: 'internal_error' });
     }

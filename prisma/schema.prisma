@@ -214,6 +214,8 @@ model Campaign {
   @@index([scheduledAt])
   @@index([sendQueue])
   @@index([lastSentAt])
+  // the WhatsApp Premium list reads the campaigns captured in the last 48 hours (brief 2026-12-10-whatsapp-lists-speed): a range on (portal, createdAt), not a scan of every campaign
+  @@index([portal, createdAt])
 }
 
 enum SendQueue {
