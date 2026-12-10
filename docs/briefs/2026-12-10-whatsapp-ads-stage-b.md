@@ -121,3 +121,52 @@ Same branch, same REPORT. `admin/src/views/WhatsApp.vue` + `src/services/whatsap
 - "Mark both posted" uses the existing per-row mark logic for both (same shared marks, same audit/no-audit as today).
 - Acceptance 24: next2 picks the first two To do in push order on the selected day; skips compose-skipped; one left → 1;
   Mark both marks exactly those two; screenshots desktop + 360 px.
+
+## Follow-up 4 (owner, 10 Dec) — REDESIGN of the ad part: ads are scheduled Compose pushes; "Post to" carries the WhatsApp lists
+> Owner: "all you had to do was add WhatsApp Premium Group and each of the WhatsApp devices under 'Post to' no?" … "that would
+> have made it so easy for a user to schedule all ads from just one page right?" Prod shows the team already schedules ~4 promo
+> pushes a day in Compose (academy courses, shop products, /trackers, /subscription). **This replaces the WhatsApp Ads design
+> (parent Revision 1 R2/R4 ad source, Follow-up 2's ad card source, the calendar).** Commit 1 (colours + Channel Copy next 2)
+> is unaffected.
+
+**Compose "Post to" (the one page where ads are scheduled):**
+- `GET /api/social/pages` (Compose's tick list) adds **WhatsApp Premium Group** (key `whatsapp_premium`, when its flag is on) and
+  **one tick per ACTIVE WhatsApp device** (key `whatsapp_device:<slug>`, label = device name, when the devices flag is on). This
+  becomes async (devices are DB rows); keep the existing pages' order, WhatsApp entries after "WhatsApp channel".
+- **Default ticked**, like every other "Post to" entry (owner's standing rule: every push goes everywhere unless unticked);
+  unticked keys go into `Campaign.socialSkip` exactly as today (`isComposeSkipped`). A device added later appears ticked.
+  `unknownSocialKeys` must accept `whatsapp_device:<slug>` for existing slugs (and a deactivated slug: accepted, no effect).
+
+**Where a Compose push shows up:**
+- **Device list:** already lists every push of 48 h; now a push whose `socialSkip` names `whatsapp_device:<slug>` is NOT listed on
+  that device. A push that is not a taxscan.in article (course / product / page — reuse `pushKindOf`) is a **promo**: shown
+  marked **"Ad"**, never picked by "Copy next 2" (articles only), and offered on the **ad card**.
+- **WhatsApp Premium Group list:** keeps every captured article; ADDS pushed promos of the last 48 h unless `socialSkip` names
+  `whatsapp_premium`, marked "Ad", never in its "Copy next 2", offered on a Premium **ad card** with the same behaviour as a device's.
+- **Ad card (device and Premium):** "Next ad: <push title>" = the newest promo on that list not yet marked on that list; Copy /
+  Share (picture if the push had one) / Mark ad posted / undo. "Ad due now" / "Ad after N more article(s)" from `articlesPerAd`
+  (devices; Premium uses a fixed 2) and the red mark keep working, counting promo marks as ads. No unposted promo → "No new ad from
+  Compose — the last one is already posted" (offer re-copy of the latest).
+- Post text for a promo = the existing push post text (`buildPushPostText`) with the list's UTMs (`whatsapp-<slug>` /
+  `whatsapp-premium`, medium `whatsapp`), the link replaced by the tracked `/go/<code>` link.
+
+**Tracked links + report (keep, re-keyed):** `WhatsAppAdLink` / `WhatsAppAdClick` keyed by **campaignId** (the Compose push) +
+list (`deviceId` or the Premium list — use a nullable deviceId + a `list` discriminator, or a fixed pseudo-device; your call, say
+which). The branch migration is not in prod, so reshape it freely. `/go/` behaviour, privacy and limits unchanged; it redirects
+to the push's URL (with the list's UTMs for Taxscan hosts). **Ad report** = per Compose promo push: posts (marks) and clicks by
+list (devices + Premium) and day, CSV + share card; seniors only. The picker lists promo pushes of the range.
+
+**Remove:** the WhatsApp Devices **Ads** tab, ad create/edit/status/rotation/caps/windows endpoints and UI, the week calendar,
+and the Stage A ad bundle. Keep the Stage A tables `WhatsAppAd`, `WhatsAppAdDevice`, `WhatsAppAdPost` in the DB (no drop — they
+are live; note them for a later clean-up) but nothing reads or writes them. Plan tab (Today's plan + articles-per-ad 1–4 + red
+mark) stays. Guide: ads are scheduled in Compose; "Post to" chooses the WhatsApp lists.
+
+**Acceptance (replaces 11–16, 20 and the ad parts of 23):**
+25. Compose tick list includes Premium + every active device, ticked by default; an unticked device's key lands in socialSkip.
+26. A course push unticked for Blue: listed on ABD (as Ad, on the ad card), absent on Blue; an article push is never on an ad card.
+27. Premium list shows a pushed promo (not skipped) as Ad; its Copy next 2 still picks articles only.
+28. Ad card: newest unmarked promo; Mark ad posted → next one; "Ad due now" after articlesPerAd article marks; red mark counts promo marks.
+29. `/go/` for (campaign, list): stable code, counted per day, redirect to the push URL with the list's UTMs; privacy assertions as test 19.
+30. Ad report per promo push: posts + clicks by list and day; CSV; 403 for non-seniors.
+31. Ads tab + ad endpoints gone (404); Stage A tables untouched (assert migration has no DROP).
+32. Full suite.
