@@ -21,6 +21,7 @@ import { prisma } from '../lib/prisma';
 import { env } from '../lib/env';
 import { safeErrorLog } from '../lib/httpErrors';
 import { sweepAuthTokens } from '../lib/emailAuth';
+import { scheduleCron } from '../lib/lifecycle';
 
 export type SweepDeps = {
   now?: Date;
@@ -87,7 +88,7 @@ export function startAuditRetentionSweeper(): void {
   if (!cron.validate(env.audit.sweeperCron)) {
     throw new Error(`Invalid AUDIT_LOG_SWEEPER_CRON: ${env.audit.sweeperCron}`);
   }
-  cron.schedule(
+  scheduleCron(
     env.audit.sweeperCron,
     async () => {
       if (isSweeping) {

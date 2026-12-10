@@ -501,6 +501,26 @@ base from `import.meta.env.BASE_URL`, so links work in both modes without code c
 
 In production, log in at `https://<your-domain>/admin/`.
 
+### Releases and shutdown
+
+When Railway replaces a running container it sends **SIGTERM** to the old one (after the new one is healthy), then **SIGKILL**
+`RAILWAY_DEPLOYMENT_DRAINING_SECONDS` later (set it to **30** on the service). The app answers SIGTERM (and SIGINT) with a graceful
+shutdown (`src/lib/shutdown.ts`, brief `2026-12-10-graceful-shutdown`):
+
+1. stops taking new connections; `/healthz` answers 503; the Compose / Queue / Review send doors answer 503 `shutting_down`
+   (nothing is claimed, press again on the new release);
+2. stops every scheduler (`src/lib/lifecycle.ts`: **every** `cron.schedule` / `setInterval` / delayed boot pass goes through it, and a
+   test fails on a bare one) — no tick starts after the signal; the pacer and sweeper claim nothing new;
+3. waits for the requests in flight and the job runs already going, up to `SHUTDOWN_GRACE_MS` (default `25000`);
+4. closes Prisma and exits 0.
+
+Log lines (counts only): `[shutdown] armed grace_ms=…` at boot; `[shutdown] signal=SIGTERM in_flight=<requests> ticks=<job runs>` at the
+signal; `[shutdown] done ms=<n> cut=<requests still open at the deadline> ticks=<job runs still going>` at the end. `cut=0 ticks=0` is a
+clean release. `cut>0` means a request was cut at the grace (the client sees a closed connection); `ticks>0` means a job run was cut
+(every job is crash-safe; a send's delivery events are written in batches and `recoverStrandedClaims` closes a stranded claim without
+re-sending). A **second** signal exits at once with code 1. The image starts through `scripts/docker-start.sh` (migrate, then `exec node`)
+so node is PID 1 and receives the signal; `npm start` is for local use.
+
 ### Playwright E2E (admin)
 
 One happy-path spec covers the literal acceptance criterion (log in → compose → send → dashboard

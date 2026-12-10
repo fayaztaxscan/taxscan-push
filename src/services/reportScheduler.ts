@@ -8,6 +8,7 @@ import { readsSummaryForWindow, type ReadsEmailSummary } from './readsReport';
 import { readsEnabled } from './reads';
 import { safeErrorLog } from '../lib/httpErrors';
 import { redactText } from '../lib/redact';
+import { scheduleCron } from '../lib/lifecycle';
 
 /**
  * Weekly/monthly coverage-report emails (SEND_PACING_PLAN.md / reports).
@@ -191,24 +192,22 @@ export function startReportScheduler(): void {
   if (started) return;
   started = true;
 
-  cron.schedule(
+  scheduleCron(
     env.reports.weeklyCron,
-    () => {
-      void sendScheduledReport({ period: 'weekly' }).catch((e) =>
+    () =>
+      sendScheduledReport({ period: 'weekly' }).catch((e) =>
         // eslint-disable-next-line no-console
         console.error('[report] weekly run failed', safeErrorLog(e, { stack: true })),
-      );
-    },
+      ),
     { timezone: env.rss.tz },
   );
-  cron.schedule(
+  scheduleCron(
     env.reports.monthlyCron,
-    () => {
-      void sendScheduledReport({ period: 'monthly' }).catch((e) =>
+    () =>
+      sendScheduledReport({ period: 'monthly' }).catch((e) =>
         // eslint-disable-next-line no-console
         console.error('[report] monthly run failed', safeErrorLog(e, { stack: true })),
-      );
-    },
+      ),
     { timezone: env.rss.tz },
   );
   // eslint-disable-next-line no-console

@@ -30,11 +30,11 @@
  * day that was already closed; both are small, and the row is taken minutes after the day ends.
  */
 
-import cron from 'node-cron';
 import { prisma } from '../lib/prisma';
 import { env, type SubscriberSnapshotConfig } from '../lib/env';
 import { safeErrorLog } from '../lib/httpErrors';
 import { istDay, istDayBounds } from './whatsapp/queue';
+import { scheduleCron, scheduleTimeout } from '../lib/lifecycle';
 
 /** 00:05 IST, five minutes after the day ends (the cron runs in env.rss.tz). */
 export const SNAPSHOT_CRON = '5 0 * * *';
@@ -253,10 +253,10 @@ export function startSubscriberSnapshot(opts: {
   const portal = opts.portal ?? env.rss.portal;
   const now = opts.now ?? (() => new Date());
 
-  const task = cron.schedule(SNAPSHOT_CRON, () => void runSingleFlight('nightly', () => runNightly(portal, from, now())), {
+  const task = scheduleCron(SNAPSHOT_CRON, () => runSingleFlight('nightly', () => runNightly(portal, from, now())), {
     timezone: env.rss.tz,
   });
-  const boot = setTimeout(() => void runSingleFlight('boot catch-up', () => catchUp(portal, from, now())), opts.bootDelayMs ?? BOOT_CATCH_UP_DELAY_MS);
+  const boot = scheduleTimeout(() => runSingleFlight('boot catch-up', () => catchUp(portal, from, now())), opts.bootDelayMs ?? BOOT_CATCH_UP_DELAY_MS);
   boot.unref();
   // eslint-disable-next-line no-console
   console.log(`[snapshot] on (from ${from}, portal ${portal}, nightly 00:05 IST, catch-up of the last ${CATCH_UP_DAYS} days)`);

@@ -4,6 +4,7 @@ import { env } from '../lib/env';
 import { safeErrorLog } from '../lib/httpErrors';
 import { isQuietHours, nextAllowedAt } from '../lib/quietHours';
 import { executeCampaign, type Sender } from './send';
+import { isShuttingDown, scheduleCron } from '../lib/lifecycle';
 
 export type SweepDeps = {
   sender?: Sender;
@@ -37,6 +38,8 @@ export async function sweepScheduledCampaigns(deps: SweepDeps = {}): Promise<Swe
   });
 
   for (const campaign of due) {
+    // Graceful shutdown: no new claim after the signal. The rest stay SCHEDULED and are due again for the next release's first tick.
+    if (isShuttingDown()) break;
     if (isQuietHours(now, quietStart, quietEnd)) {
       const nextAt = nextAllowedAt(now, quietStart, quietEnd);
       await prisma.campaign.update({
@@ -90,7 +93,7 @@ export function startSweeper(): void {
   if (!cron.validate(env.sweeper.cron)) {
     throw new Error(`Invalid SWEEPER_CRON: ${env.sweeper.cron}`);
   }
-  cron.schedule(
+  scheduleCron(
     env.sweeper.cron,
     async () => {
       if (isSweeping) {

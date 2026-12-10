@@ -1,4 +1,3 @@
-import cron from 'node-cron';
 import { Prisma, type DigestRun } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { env, type DigestEnv } from '../../lib/env';
@@ -16,6 +15,7 @@ import { sendDigestAlerts } from './alerts';
 import { awaitingOwnApproval, isManualOnly, runNeedsApproval, type ComplaintCheck } from './holds';
 import { digestSendStats } from './stats';
 import { healthSlots, runHealthChecks } from './health';
+import { scheduleCron } from '../../lib/lifecycle';
 
 /**
  * Daily email digest scheduler (docs/EMAIL_DIGEST_DESIGN.md §4, §5).
@@ -494,9 +494,9 @@ export function createDigestTicker(deps: Omit<TickDeps, 'now'> & { now?: () => D
 }
 
 /** How the cron is started (injectable so tests never start a real one). */
-export type CronStarter = (expression: string, fn: () => void, timezone: string) => { stop: () => void };
+export type CronStarter = (expression: string, fn: () => unknown, timezone: string) => { stop: () => void };
 
-const nodeCronStarter: CronStarter = (expression, fn, timezone) => cron.schedule(expression, fn, { timezone });
+const nodeCronStarter: CronStarter = (expression, fn, timezone) => scheduleCron(expression, fn, { timezone });
 
 export type StartOptions = {
   /** Default: the Mailercloud client (E2E_MOCK_SENDER passes its in-memory stand-in). */
@@ -546,9 +546,8 @@ export function startDigestScheduler(
   const ticker = createDigestTicker({ sender, cfg, quiet });
   (opts.startCron ?? nodeCronStarter)(
     '* * * * *',
-    () => {
-      void ticker.tick();
-    },
+    // Returned (not `void`ed) so a shutdown can wait for the tick that is running.
+    () => ticker.tick(),
     'Asia/Kolkata',
   );
   const s = check.schedule;

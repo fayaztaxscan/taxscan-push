@@ -3,6 +3,7 @@ import { prisma } from '../lib/prisma';
 import { env } from '../lib/env';
 import { pollOnce, type Fetcher } from './poller';
 import { safeErrorLog } from '../lib/httpErrors';
+import { scheduleCron } from '../lib/lifecycle';
 
 /**
  * No-miss backstop + retention.
@@ -85,7 +86,7 @@ export function startReconciler(): void {
   if (!cron.validate(env.reconciler.cron)) throw new Error(`Invalid RECONCILER_CRON: ${env.reconciler.cron}`);
   if (reconcilerStarted) return;
   reconcilerStarted = true;
-  cron.schedule(
+  scheduleCron(
     env.reconciler.cron,
     async () => {
       try {
@@ -115,7 +116,7 @@ export function startRetention(): void {
   if (!cron.validate(env.retention.cron)) throw new Error(`Invalid RETENTION_CRON: ${env.retention.cron}`);
   if (retentionStarted) return;
   retentionStarted = true;
-  cron.schedule(
+  scheduleCron(
     env.retention.cron,
     async () => {
       try {

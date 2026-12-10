@@ -12,6 +12,7 @@ import { socialImageUrl } from './social/picture';
 import { PAGE_PAUSED } from './social/pause';
 import { COMPOSE_SKIP, WHATSAPP_SKIP_KEY, facebookSkipKey, isComposeSkipped, linkedinSkipKey, telegramSkipKey } from './social/pages';
 import { PAGE_TAXSCAN as TG_PAGE_TAXSCAN, PORTAL_TO_PAGE as TG_PORTAL_TO_PAGE, messageUrlOf as tgMessageUrlOf, telegramConfig } from './telegram/pages';
+import { scheduleInterval } from '../lib/lifecycle';
 
 const IST_OFFSET_MIN = 5 * 60 + 30;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -292,7 +293,7 @@ export function startMetricsWarmer(): void {
       console.error('[metrics] lifetime aggregate refresh failed (serving previous values)', safeErrorLog(e, { stack: true }));
     });
   void run();
-  heavyTimer = setInterval(run, every);
+  heavyTimer = scheduleInterval(run, every);
   heavyTimer.unref();
   // eslint-disable-next-line no-console
   console.log(`[metrics] warmer scheduled every ${Math.round(every / 1000)}s`);

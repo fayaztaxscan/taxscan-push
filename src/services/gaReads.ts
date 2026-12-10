@@ -4,6 +4,7 @@ import cron from 'node-cron';
 import { prisma } from '../lib/prisma';
 import { env } from '../lib/env';
 import { safeErrorLog } from '../lib/httpErrors';
+import { scheduleCron, scheduleTimeout } from '../lib/lifecycle';
 
 /**
  * Per-article read counts from the GA4 Data API (NEXT_STEP.md item 10, Phase B).
@@ -270,10 +271,10 @@ export function startGaReadsSync(): void {
     }
   };
 
-  cron.schedule(env.gaReads.cron, () => void run(), { timezone: env.rss.tz });
+  scheduleCron(env.gaReads.cron, () => run(), { timezone: env.rss.tz });
   // One pass shortly after boot so an enable/redeploy is verifiable without
   // waiting for the next cron slot. Delayed to let the deploy settle.
-  setTimeout(() => void run(), 15_000).unref();
+  scheduleTimeout(() => run(), 15_000).unref();
   // eslint-disable-next-line no-console
   console.log(
     `[ga-reads] scheduled cron="${env.gaReads.cron}" property=${env.gaReads.propertyId} lookback=${env.gaReads.lookbackDays}d`,

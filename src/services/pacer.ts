@@ -6,6 +6,7 @@ import { isQuietHours, startOfTodayIST, isBeforeIST } from '../lib/quietHours';
 import { executeCampaign, type Sender } from './send';
 import { authorityTier } from './classify';
 import { safeErrorLog } from '../lib/httpErrors';
+import { isShuttingDown, scheduleCron } from '../lib/lifecycle';
 
 /**
  * The editorial pacer (SEND_PACING_PLAN.md §4–§5). Replaces "send each article
@@ -55,6 +56,7 @@ export type PacerReason =
   | 'ceiling'
   | 'empty'
   | 'dead_link'
+  | 'shutting_down'
   | 'error';
 
 /**
@@ -332,6 +334,12 @@ export async function runPacerTick(deps: PacerDeps = {}): Promise<PacerResult> {
     return { released: null, campaignId: null, reason: 'spacing', sentToday, backfill: false };
   }
 
+  // Graceful shutdown (brief 2026-12-10-graceful-shutdown): after the signal this process starts nothing new. Checked before selecting
+  // (the morning backfill makes a clone row) and again right before the claim; a campaign already claimed is finished.
+  if (isShuttingDown()) {
+    return { released: null, campaignId: null, reason: 'shutting_down', sentToday, backfill: false };
+  }
+
   const { campaign, viaBackfill } = await selectNext(portal, now, {
     enabled: backfillEnabled,
     until: morningUntil,
@@ -342,6 +350,9 @@ export async function runPacerTick(deps: PacerDeps = {}): Promise<PacerResult> {
 
   // Atomic claim: only proceed while still DRAFT, guarding against a concurrent
   // tick (or a manual send) racing on the same row.
+  if (isShuttingDown()) {
+    return { released: null, campaignId: null, reason: 'shutting_down', sentToday, backfill: viaBackfill };
+  }
   const claim = await prisma.campaign.updateMany({
     where: { id: campaign.id, status: 'DRAFT' },
     data: { status: 'SCHEDULED', claimedAt: now },
@@ -471,7 +482,7 @@ export function startPacer(): void {
   if (!cron.validate(env.pacer.cron)) {
     throw new Error(`Invalid PACER_CRON: ${env.pacer.cron}`);
   }
-  cron.schedule(
+  scheduleCron(
     env.pacer.cron,
     async () => {
       if (isPacing) {

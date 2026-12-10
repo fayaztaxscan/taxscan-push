@@ -11,6 +11,7 @@ import {
   type FetchLike,
   type GaCredentials,
 } from './gaReads';
+import { scheduleCron, scheduleTimeout } from '../lib/lifecycle';
 
 /**
  * Google Discover / Google News / Google Search News-tab pickup, from the
@@ -344,11 +345,11 @@ export function startSearchSurfacesSync(): void {
   if (started) return;
   started = true;
 
-  cron.schedule(env.searchConsole.cron, () => void runScheduledSync(), { timezone: env.rss.tz });
+  scheduleCron(env.searchConsole.cron, () => runScheduledSync(), { timezone: env.rss.tz });
   // One pass shortly after boot so enabling the flag is verifiable without
   // waiting for the next slot. Delayed to let the deploy settle, and staggered
   // past the GA sync's own boot pass so the two don't contend.
-  setTimeout(() => void runScheduledSync(), 45_000).unref();
+  scheduleTimeout(() => runScheduledSync(), 45_000).unref();
   // eslint-disable-next-line no-console
   console.log(
     `[surfaces] scheduled cron="${env.searchConsole.cron}" site=${env.searchConsole.siteUrl} lookback=${env.searchConsole.lookbackDays}d`,

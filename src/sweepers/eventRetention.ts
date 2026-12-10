@@ -41,6 +41,7 @@ import type { EventType, Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { env } from '../lib/env';
 import { safeErrorLog } from '../lib/httpErrors';
+import { scheduleCron } from '../lib/lifecycle';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -226,7 +227,7 @@ export function startEventRetentionSweeper(): void {
   if (!cron.validate(env.eventRetention.cron)) {
     throw new Error(`Invalid EVENT_RETENTION_CRON: ${env.eventRetention.cron}`);
   }
-  cron.schedule(
+  scheduleCron(
     env.eventRetention.cron,
     async () => {
       if (isSweeping) {

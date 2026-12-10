@@ -1,4 +1,3 @@
-import cron from 'node-cron';
 import { createHash } from 'node:crypto';
 import { Prisma, type FacebookPost } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
@@ -22,6 +21,7 @@ import { COMPOSE_SKIP, facebookSkipKey } from '../social/pages';
 import { composeSkippedPushes, skipRows } from '../social/composeSkip';
 import { PAGE_PAUSED, getPause } from '../social/pause';
 import { alertIfNeeded } from '../social/pageAlerts';
+import { scheduleCron } from '../../lib/lifecycle';
 
 /**
  * The Facebook posting worker (brief 2026-11-03-facebook-page-posting, docs/FACEBOOK_POSTING.md). It mirrors the LinkedIn worker
@@ -572,7 +572,7 @@ export function startFacebookWorker(): void {
     console.error(`[facebook] refusing to start: ${problem}`);
     return;
   }
-  cron.schedule('* * * * *', async () => {
+  scheduleCron('* * * * *', async () => {
     if (ticking) return;
     ticking = true;
     try {

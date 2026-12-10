@@ -28,6 +28,7 @@ import { prisma } from '../lib/prisma';
 import { env } from '../lib/env';
 import { deleteObject, isR2Configured, listObjects, putObject, type R2Config } from '../lib/r2';
 import { safeErrorLog } from '../lib/httpErrors';
+import { scheduleCron } from '../lib/lifecycle';
 
 /**
  * The tables that go in, and the reasoning for each. Order matters on restore:
@@ -424,7 +425,7 @@ export function startBackupCron(): void {
     }
   };
 
-  cron.schedule(env.backup.cron, () => void run(), { timezone: env.rss.tz });
+  scheduleCron(env.backup.cron, () => run(), { timezone: env.rss.tz });
   // eslint-disable-next-line no-console
   console.log(`[backup] scheduled cron="${env.backup.cron}" bucket=${env.backup.bucket} keep=${env.backup.keepDays}d`);
 }
