@@ -11,6 +11,7 @@ import { createSsoRouter } from './routes/sso';
 import { createUsersRouter } from './routes/users';
 import { createAuditRouter } from './routes/audit';
 import { createWhatsAppRouter, type WhatsAppRouterOptions } from './routes/whatsapp';
+import { createWhatsAppDevicesRouter, type WhatsAppDevicesRouterOptions } from './routes/whatsappDevices';
 import { createLinkedInRouter, type LinkedInRouterOptions } from './routes/linkedin';
 import { createFacebookRouter, type FacebookRouterOptions } from './routes/facebook';
 import { createTelegramRouter, type TelegramRouterOptions } from './routes/telegram';
@@ -47,6 +48,7 @@ export type CreateAppOptions = {
   digest?: DigestRouterOptions;
   // WhatsApp channel queue — tests inject the flag, clock and portal.
   whatsapp?: WhatsAppRouterOptions;
+  whatsappDevices?: WhatsAppDevicesRouterOptions;
   // LinkedIn page posting screen — tests inject the flag, clock, portals and the LinkedIn call.
   linkedin?: LinkedInRouterOptions;
   // Facebook page posting screen — tests inject the flag, clock, portals and the Graph calls.
@@ -127,6 +129,7 @@ export function createApp(opts: CreateAppOptions = {}): Express {
   app.use('/api/audit', createAuditRouter());
   app.use('/api/digest', createDigestRouter(opts.digest));
   app.use('/api/whatsapp', createWhatsAppRouter(opts.whatsapp));
+  app.use('/api/whatsapp-devices', createWhatsAppDevicesRouter(opts.whatsappDevices));
   app.use('/api/linkedin', createLinkedInRouter(opts.linkedin));
   app.use('/api/facebook', createFacebookRouter(opts.facebook));
   app.use('/api/telegram', createTelegramRouter(opts.telegram));

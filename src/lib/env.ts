@@ -1016,6 +1016,8 @@ export const env = {
   whatsapp: {
     queueEnabled: process.env.WHATSAPP_QUEUE_ENABLED === 'true',
     premiumEnabled: process.env.WHATSAPP_PREMIUM_ENABLED === 'true',
+    // devicesEnabled (brief 2026-12-10-whatsapp-devices): the "WhatsApp Devices" screen (per-phone lists, ads, repost requests). Default off = 404 on every path.
+    devicesEnabled: process.env.WHATSAPP_DEVICES_ENABLED === 'true',
     nudgeEnabled: process.env.WHATSAPP_NUDGE_ENABLED === 'true',
     // From this time every push (article, course, product) is its own row; null = today's rule (one row per article). Never move it earlier.
     allPushesFrom: parseAllPushesFrom(process.env, WHATSAPP_ALL_PUSHES_FROM_VAR).at as Date | null,

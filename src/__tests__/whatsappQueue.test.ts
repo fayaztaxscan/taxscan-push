@@ -226,6 +226,7 @@ describe('6. roles and the flag', () => {
     expect(me.body.features).toEqual({
       whatsappQueue: env.whatsapp.queueEnabled,
       whatsappPremium: env.whatsapp.premiumEnabled, // brief 2026-12-03-whatsapp-premium-group
+      whatsappDevices: env.whatsapp.devicesEnabled, // brief 2026-12-10-whatsapp-devices
       linkedinPosting: env.linkedin.enabled,
       facebookPosting: env.facebook.enabled,
       telegramPosting: telegramActive(), // brief 2026-11-09-telegram-channel: on only when the flag AND all four variables are valid
