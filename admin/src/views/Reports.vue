@@ -6,6 +6,7 @@ import { toPng } from 'html-to-image';
 import TrendLine from '../components/TrendLine.vue';
 import ShareCard, { type CardDelta, type CardModel } from '../components/ShareCard.vue';
 import ReportsAudience from '../components/ReportsAudience.vue';
+import ReportsWhatsApp from '../components/ReportsWhatsApp.vue';
 
 type Heatmap = {
   rows: { label: string; perDay: number[]; total: number }[];
@@ -79,7 +80,7 @@ type SurfacesReport = {
 const api = useApi();
 const { user } = useAuth();
 const isAdmin = computed(() => user.value?.role === 'ADMIN');
-type Period = 'weekly' | 'monthly' | 'custom' | 'reads' | 'surfaces' | 'audience';
+type Period = 'weekly' | 'monthly' | 'custom' | 'reads' | 'surfaces' | 'audience' | 'whatsapp';
 const period = ref<Period>('weekly');
 
 // --- Custom date range (max 30 days, both ends inclusive) -------------------
@@ -163,7 +164,7 @@ const notice = ref<string | null>(null);
 const sheet = ref<HTMLElement | null>(null);
 
 async function load() {
-  if (period.value === 'audience') return; // the Audience tab fetches its own report (ReportsAudience.vue)
+  if (period.value === 'audience' || period.value === 'whatsapp') return; // these tabs fetch their own report (ReportsAudience.vue, ReportsWhatsApp.vue)
   if (period.value === 'custom' && customError.value) return;
   pendingShare.value = null; // a held image belongs to the report that made it
   loading.value = true;
@@ -986,9 +987,10 @@ onMounted(() => {
         <button :class="{ on: period === 'reads' }" @click="setPeriod('reads')">Reads</button>
         <button :class="{ on: period === 'surfaces' }" @click="setPeriod('surfaces')">Surfaces</button>
         <button :class="{ on: period === 'audience' }" @click="setPeriod('audience')">Audience</button>
+        <button :class="{ on: period === 'whatsapp' }" @click="setPeriod('whatsapp')">WhatsApp</button>
       </div>
       <span class="spacer" style="flex: 1" />
-      <div v-if="period !== 'audience'" class="report-actions" :class="{ 'has-share': canShareFiles }">
+      <div v-if="period !== 'audience' && period !== 'whatsapp'" class="report-actions" :class="{ 'has-share': canShareFiles }">
       <button
         v-if="canShareFiles"
         class="btn btn-primary share-btn"
@@ -1075,6 +1077,9 @@ onMounted(() => {
 
     <!-- The Audience tab is its own component (own fetch, own share image). -->
     <ReportsAudience v-if="period === 'audience'" />
+
+    <!-- So is WhatsApp (own fetch, own share image). -->
+    <ReportsWhatsApp v-else-if="period === 'whatsapp'" />
 
     <!-- Allow-list, not "!== reads": every panel below is an arm of ONE v-if
          chain (only one ref="sheet" may ever be mounted, see renderPng), so a
@@ -1578,12 +1583,12 @@ onMounted(() => {
   display: contents;
 }
 @media (max-width: 720px) {
-  /* The six tabs need ~450px in one row; the bar used to clip whatever didn't
+  /* The seven tabs need ~550px in one row; the bar used to clip whatever didn't
      fit (Surfaces vanished entirely on a 320px phone). Now they share the full
-     width, and wrap to two rows below 360px. */
+     width, and wrap to two rows (4 + 3) below 640px. */
   .seg {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(7, 1fr);
     width: 100%;
   }
   .seg button {
@@ -1610,9 +1615,10 @@ onMounted(() => {
     font-size: 16px; /* stop iOS zoom-on-focus */
   }
 }
-@media (max-width: 359px) {
+@media (max-width: 639px) {
   .seg {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
+    background: var(--surface); /* the empty 8th cell of the second row stays white, not page-grey */
   }
 }
 .custom-range {

@@ -19,6 +19,7 @@ import { getReadsReport } from '../services/readsReport';
 import { readsEnabled, readsSourceNote } from '../services/reads';
 import { customSurfacesWindow, getSurfacesReport } from '../services/surfacesReport';
 import { getAudienceReport, rangePeriods } from '../services/audienceReport';
+import { getWhatsAppReport, WaRequestError } from '../services/reportsWhatsApp';
 import {
   getSurfacesBackfillRun,
   startSurfacesBackfill,
@@ -860,6 +861,24 @@ export function createApiRouter(
       }
       return res.json({ ready: true, ...payload });
     } catch (err) {
+      return next(err);
+    }
+  });
+
+  // The "WhatsApp" report: views that came in through a WhatsApp link, by the link's utm_campaign (devices, channel, premium, other) per
+  // day / week / month, and the top 10 articles per tag (brief 2026-12-10-whatsapp-reads-by-device). `?from&to` (both or neither; up to
+  // 400 days, validated like Surfaces / Audience) and `?group=day|week|month`. Reads the CMS views mirror in Postgres only, cached 60 s.
+  // `ready:false` (200) while READS_SOURCE is not `cms`, or before the CMS has sent a counted day. Any signed-in user, or the bearer.
+  router.get('/reports/whatsapp', requireBearerOrUser(), async (req, res, next) => {
+    try {
+      const str = (v: unknown): string | undefined => (v === undefined ? undefined : String(v));
+      const payload = await getWhatsAppReport({
+        portal: env.rss.portal,
+        request: { from: str(req.query.from), to: str(req.query.to), group: str(req.query.group) },
+      });
+      return res.json(payload);
+    } catch (err) {
+      if (err instanceof WaRequestError) return res.status(400).json({ error: err.code, message: err.message });
       return next(err);
     }
   });

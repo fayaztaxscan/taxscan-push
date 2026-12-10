@@ -22,6 +22,10 @@ export const VIEWS_MAX_PAGES = 400;
 const INSTANT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 const DIGITS_RE = /^\d{1,18}$/;
 const MAX_INT = 2_147_483_647; // Postgres INTEGER
+/** Door V v1.2 `whatsapp_views` keys: a WhatsApp utm_campaign (`whatsapp-<slug>`) or exactly `other`. */
+const WHATSAPP_KEY_RE = /^(?:whatsapp-[a-z0-9-]{1,40}|other)$/;
+/** A runaway guard on one row's map, not a business limit (the contract caps it at 50 keys). */
+export const MAX_WHATSAPP_KEYS = 50;
 
 /** One validated A.8 row. `date` is the IST view day (`YYYY-MM-DD`). */
 export type ViewRow = {
@@ -33,6 +37,11 @@ export type ViewRow = {
   /** null = unknown (the CMS records no source before 2026-10-15), never 0. */
   pushViews: number | null;
   digestViews: number | null;
+  /**
+   * Views from visits that LANDED with utm_source=taxscan-whatsapp, by landing utm_campaign (door V v1.2): `{ "whatsapp-blue": 12 }`.
+   * `{}` = a counted day with no WhatsApp views; null = NOT counted (older days, an old CMS without the field) — never 0.
+   */
+  whatsappViews: Record<string, number> | null;
   cmsUpdatedAt: Date;
 };
 
@@ -48,6 +57,19 @@ function nonNegInt(v: unknown, what: string): number {
 }
 function nullableCount(v: unknown, what: string): number | null {
   return v === null ? null : nonNegInt(v, what);
+}
+/** `whatsapp_views`: null / absent → null; an object of allowed keys → non-negative ints; else FATAL naming the field (never a key or value). */
+function whatsappMap(v: unknown): Record<string, number> | null {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== 'object' || Array.isArray(v)) return fail('bad whatsapp_views');
+  const entries = Object.entries(v as Record<string, unknown>);
+  if (entries.length > MAX_WHATSAPP_KEYS) return fail('bad whatsapp_views (too many keys)');
+  const out: Record<string, number> = {};
+  for (const [k, n] of entries) {
+    if (!WHATSAPP_KEY_RE.test(k)) return fail('bad whatsapp_views key');
+    out[k] = nonNegInt(n, 'whatsapp_views value');
+  }
+  return out;
 }
 function isIsoDay(s: unknown): s is string {
   return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
@@ -74,6 +96,7 @@ export function parseViewRow(raw: unknown): ViewRow {
     views: nonNegInt(o.views, 'views'),
     pushViews: nullableCount(o.push_views, 'push_views'),
     digestViews: nullableCount(o.digest_views, 'digest_views'),
+    whatsappViews: whatsappMap(o.whatsapp_views),
     cmsUpdatedAt,
   };
 }
