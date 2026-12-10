@@ -158,8 +158,8 @@ const FAILED_ROW: Record<CheckName, { thing: string; screen: { label: string; to
   digest: { thing: 'the digest', screen: { label: 'Digests', to: '/digests' } },
   review: { thing: 'the Review queue', screen: { label: 'Review', to: '/review' } },
   social: { thing: 'the social pages', screen: null },
-  whatsapp: { thing: 'the WhatsApp channel list', screen: { label: 'WhatsApp', to: '/whatsapp' } },
-  premium: { thing: 'the Premium group list', screen: { label: 'Premium group', to: '/whatsapp-premium' } },
+  whatsapp: { thing: 'the WhatsApp Channel list', screen: { label: 'WhatsApp Channel', to: '/whatsapp' } },
+  premium: { thing: 'the WhatsApp Premium Group list', screen: { label: 'WhatsApp Premium Group', to: '/whatsapp-premium' } },
   backup: { thing: 'the off-site backup', screen: null },
   reportEmail: { thing: 'the report email', screen: { label: 'Reports', to: '/reports' } },
   audience: { thing: 'the audience sync', screen: { label: 'Digests', to: '/digests' } },
@@ -269,10 +269,10 @@ export function pageRows(statuses: PageStatus[], role: TodayRole): (TodayRow & {
 /** The merged WhatsApp row (design §1.2): channel posts not marked + premium-group stories waiting; null when both are zero / off. */
 export function whatsappRow(channelTodo: number | null, premiumTodo: number | null): (TodayRow & { rank: number }) | null {
   const parts: string[] = [];
-  if (channelTodo) parts.push(`${plural(channelTodo, 'WhatsApp channel post', 'WhatsApp channel posts')} not marked yet`);
-  if (premiumTodo) parts.push(`${plural(premiumTodo, 'Premium group story', 'Premium group stories')} waiting`);
+  if (channelTodo) parts.push(`${plural(channelTodo, 'WhatsApp Channel post', 'WhatsApp Channel posts')} not marked yet`);
+  if (premiumTodo) parts.push(`${plural(premiumTodo, 'WhatsApp Premium Group story', 'WhatsApp Premium Group stories')} waiting`);
   if (parts.length === 0) return null;
-  const action = channelTodo ? { label: 'Open WhatsApp', to: '/whatsapp' } : { label: 'Open Premium group', to: '/whatsapp-premium' };
+  const action = channelTodo ? { label: 'Open WhatsApp Channel', to: '/whatsapp' } : { label: 'Open WhatsApp Premium Group', to: '/whatsapp-premium' };
   return { key: 'whatsapp', tone: 'navy', text: `${parts.join(' · ')}.`, action, rank: 3 };
 }
 

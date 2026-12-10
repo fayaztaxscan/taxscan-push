@@ -152,7 +152,7 @@ async function handleStop(page: string, r: TelegramFailure, d: WorkerDeps, now: 
   await writeSetting(alertKey(page), { day: today } satisfies AlertState);
   await mailAdmins(
     `Telegram posting stopped — the ${page} channel refused a post`,
-    `Taxscan Push could not post to the ${page} Telegram channel: Telegram answered ${r.error}. That usually means the bot was removed from the channel, ` +
+    `Taxscan Reach could not post to the ${page} Telegram channel: Telegram answered ${r.error}. That usually means the bot was removed from the channel, ` +
       `is no longer an admin with the Post messages right, or its token was revoked.\n\n` +
       `No further posts are attempted until an ADMIN presses Resume on the Telegram screen in the admin (fix the bot first). ` +
       `Pushes made meanwhile are kept: they post once posting resumes.\n\n(${now.toISOString()})`,

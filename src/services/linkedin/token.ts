@@ -386,7 +386,7 @@ async function checkPage(page: string, key: Buffer, d: TokenDeps, now: Date): Pr
       if (state.failAlertDay !== today) {
         const about = source === 'estimate' ? 'about ' : '';
         const left = accessLeft < 0 ? 'The current access token has EXPIRED' : `The current access token has ${about}${accessLeft} day${accessLeft === 1 ? '' : 's'} left`;
-        const sent = await mail('failed', `LinkedIn token could not be renewed (${accessLeft < 0 ? 'expired' : `${source === 'estimate' ? 'about ' : ''}${accessLeft} days left`})`, `Taxscan Push could not renew the ${page} LinkedIn access token automatically. ${left} (${source === 'estimate' ? 'until about' : 'until'} ${fmtDate(accessExpiresAt)}${source === 'estimate' ? '; an estimate, LinkedIn did not give the date' : ''}). ${lastError}\n\nPosts keep going out until it expires.`, d);
+        const sent = await mail('failed', `LinkedIn token could not be renewed (${accessLeft < 0 ? 'expired' : `${source === 'estimate' ? 'about ' : ''}${accessLeft} days left`})`, `Taxscan Reach could not renew the ${page} LinkedIn access token automatically. ${left} (${source === 'estimate' ? 'until about' : 'until'} ${fmtDate(accessExpiresAt)}${source === 'estimate' ? '; an estimate, LinkedIn did not give the date' : ''}). ${lastError}\n\nPosts keep going out until it expires.`, d);
         if (sent) next.failAlertDay = today;
       }
       await writeState(page, next);

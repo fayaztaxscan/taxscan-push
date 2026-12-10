@@ -30,7 +30,7 @@ function printGuide() {
       <iframe
         ref="frame"
         src="/api/guide.html"
-        title="Taxscan Push admin user guide"
+        title="Taxscan Reach admin user guide"
         class="guide-frame"
       ></iframe>
     </div>

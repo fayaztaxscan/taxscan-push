@@ -680,7 +680,7 @@ export function renderReportEmail(
   const text = `Taxscan ${periodLabel} Coverage Report (${report.start} → ${report.end})
 ${report.total} articles published, ${trendStr} vs previous ${prevNoun} (${report.prevTotal}).
 Top benches: ${topBenches}.${readsText}
-Open the Taxscan Push admin → Reports for the full heatmaps.`;
+Open the Taxscan Reach admin → Reports for the full heatmaps.`;
   const html = `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#0f172a;background:#f8fafc;padding:16px;margin:0">
   <div style="max-width:920px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:22px">
     <div style="font-size:18px;font-weight:700">Taxscan ${periodLabel} Coverage Report</div>
@@ -694,7 +694,7 @@ Open the Taxscan Push admin → Reports for the full heatmaps.`;
     ${emailHeatTable('Courts / benches × dates', 'Bench', report.byBench)}
     ${emailHeatTable('Categories × dates', 'Category', report.byCategory)}
     ${reads ? emailReadsSection(reads, prevNoun) : ''}
-    <div style="margin-top:16px;font-size:11px;color:#94a3b8">Generated automatically by Taxscan Push · internal report — please don't forward outside the team.</div>
+    <div style="margin-top:16px;font-size:11px;color:#94a3b8">Generated automatically by Taxscan Reach · internal report — please don't forward outside the team.</div>
   </div></body></html>`;
   return { subject, html, text };
 }

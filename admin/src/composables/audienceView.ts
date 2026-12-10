@@ -595,7 +595,7 @@ export function buildShareCard(p: AudiencePayload): CardModel | null {
       },
     ].filter((s) => s.rows.length > 0),
     note: h.estimate ? 'Includes estimated days: rebuilt from sign-up history, not counted daily.' : undefined,
-    footer: `Taxscan Push · push audience · data through ${p.dataThrough ? fmtDay(p.dataThrough, { year: true }) : fmtDay(p.generatedAt.slice(0, 10), { year: true })}`,
+    footer: `Taxscan Reach · push audience · data through ${p.dataThrough ? fmtDay(p.dataThrough, { year: true }) : fmtDay(p.generatedAt.slice(0, 10), { year: true })}`,
   };
 }
 

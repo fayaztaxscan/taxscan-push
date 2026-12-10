@@ -75,7 +75,7 @@ async function onSubmit() {
 <template>
   <div class="login-shell">
     <div class="login-card">
-      <h1>Taxscan Push admin</h1>
+      <h1>Taxscan Reach admin</h1>
 
       <template v-if="methodsLoaded">
         <!-- Sign in with Taxscan CMS: first when it is on (both / sso_only), absent when it is off. -->
