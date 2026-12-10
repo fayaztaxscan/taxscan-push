@@ -85,3 +85,24 @@ Same branch, same REPORT. `admin/src/composables/whatsappReadsView.ts` `assignSt
   device present in the same report already uses (drop those slots for that report).
 - Tests: Blue → `#2563eb`, White → white + outline, ABD never gets blue/white when Blue/White are present, Channel ≠ Blue.
 - Screenshot the tab with ABD / Blue / White / Channel / Premium present (desktop + 360 px).
+
+## Follow-up 2 (owner, 10 Dec): articles and the ad are posted SEPARATELY — "Copy next 2", then the ad later
+> Owner (with a screenshot of WhatsApp Premium Group's "Copy next 2" card): "Currently user can only select one article. Instead
+> we need to give option for user to copy next 2 like we did for whatsapp premium group." … "Ad is not posted along with 2
+> articles. It is always posted after a while only."
+
+Changes to the Stage A device Post tab (`WaDevicePost.vue`, `deviceAds.ts`, routes), same branch, same REPORT:
+- **Articles card = Premium Group's pattern:** "Copy next 2" (the two newest To do on this device — due repost requests first,
+  then newest pushes), the two headlines with their times under it, Share on phones, and "Mark both posted" (marks the two
+  articles on this device). One left → "Copy next 1". Per-row Copy / Posted / Skip stays.
+- **Ad card, separate, below it:** "Next ad: <title>" (picked by the Stage A rotation), "Copy ad" / "Share ad" (with picture on
+  phones), "Mark ad posted" (writes one `WhatsAppAdPost`). Its link is the Stage B `/go/<code>` link. No live ad → the card says
+  "No ad scheduled for <device> now — tell a senior".
+- **Due hint:** the ad card is highlighted "Ad due now" when articles posted on this device since its last ad ≥ `articlesPerAd`;
+  otherwise it shows "Ad after N more article(s)". The red mark (articles posted without an ad) keeps working from the two counts.
+- **articlesPerAd:** allowed 1–4; default for NEW devices **2**. Existing devices keep their value (the owner sets them on screen).
+- Remove the combined "article + ad" bundle buttons (and their combined mark endpoint) — or keep the endpoint unused only if
+  removing it breaks tests in a way that needs a migration; say which in the REPORT.
+- Acceptance 23: Copy next 2 copies 2 posts (device UTM, joined by one blank line, like Premium); Mark both posted marks both on
+  this device only; ad card copies only the ad with its `/go/` link; "Ad due now" appears after `articlesPerAd` article marks and
+  clears after "Mark ad posted"; screenshots desktop + 360 px.
