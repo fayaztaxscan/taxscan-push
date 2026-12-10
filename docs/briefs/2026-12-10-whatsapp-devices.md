@@ -183,3 +183,14 @@ today's notes + red marks across devices), **Ad report** (seniors). Managers see
 **Constraints added:** `/go/` is a PUBLIC route (no auth) — list it as such in the REPORT for the authz sweep; it stores no
 personal data. Tables (suggested) `WhatsAppAd`, `WhatsAppAdDevice`, `WhatsAppAdPost`, `WhatsAppAdLink`, `WhatsAppAdClick` (daily
 counter), `WhatsAppDevicePlan` — additive, not in the backup (say so). Full suite: yes.
+
+## Follow-up A1 (owner, 10 Dec) — all WhatsApp links use utm_medium=whatsapp (part of Stage A)
+> Owner: "yes" to switching the existing lists too (CMS owner's ruling: a visit is WhatsApp only when source or medium is exactly
+> `whatsapp`; with `social` the CMS files our WhatsApp visits as Social).
+- `src/services/whatsapp/utm.ts`: `WA_UTM_MEDIUM` `'social'` → `'whatsapp'`, so the WhatsApp Channel and WhatsApp Premium Group
+  links carry `utm_medium=whatsapp`; the device links use the same constant (drop a separate `WA_DEVICE_UTM_MEDIUM` if it becomes
+  redundant). Source (`taxscan-whatsapp`) and campaigns unchanged. Update the doc comment (no longer "Organic Social" in GA4).
+- Check nothing else reads `utm_medium=social` to recognise WhatsApp (grep reads/report code); LinkedIn/Facebook/Telegram UTMs
+  unchanged.
+- Tests asserting `utm_medium=social` on WhatsApp links updated; guide wording if it names the medium.
+- Acceptance 17: channel, premium and device post texts all carry `utm_source=taxscan-whatsapp&utm_medium=whatsapp`.
