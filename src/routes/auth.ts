@@ -189,6 +189,7 @@ export function createAuthRouter(
       features: {
         whatsappQueue: env.whatsapp.queueEnabled,
         whatsappPremium: env.whatsapp.premiumEnabled,
+        whatsappDevices: env.whatsapp.devicesEnabled,
         linkedinPosting: env.linkedin.enabled,
         facebookPosting: env.facebook.enabled,
         telegramPosting: telegramActive(),

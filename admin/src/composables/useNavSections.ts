@@ -43,6 +43,7 @@ export const NAV_SECTION_DEFS: NavSectionDef[] = [
     tabs: [
       { to: '/whatsapp', label: 'WhatsApp Channel', feature: 'whatsappQueue' },
       { to: '/whatsapp-premium', label: 'WhatsApp Premium Group', feature: 'whatsappPremium' },
+      { to: '/whatsapp-devices', label: 'WhatsApp Devices', feature: 'whatsappDevices' },
       { to: '/linkedin', label: 'LinkedIn', feature: 'linkedinPosting' },
       { to: '/facebook', label: 'Facebook', feature: 'facebookPosting' },
       { to: '/telegram', label: 'Telegram', feature: 'telegramPosting' },

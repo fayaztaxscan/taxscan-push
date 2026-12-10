@@ -171,13 +171,13 @@ describe('3. the ready post', () => {
   it('is `*headline*`, a blank line, then the link tagged taxscan-whatsapp / social / whatsapp-premium / <id or slug>', async () => {
     const rows = mine((await list(app(), adminCookie)).body.rows);
     const sent = rows.find((r) => r.headline === 'Sent story')!;
-    expect(sent.text).toBe(`*Sent story*\n\nhttps://www.taxscan.in/gst/${SLUG('sent')}-${ID_BASE + 1}?utm_source=taxscan-whatsapp&utm_medium=social&utm_campaign=whatsapp-premium&utm_content=${ID_BASE + 1}`);
+    expect(sent.text).toBe(`*Sent story*\n\nhttps://www.taxscan.in/gst/${SLUG('sent')}-${ID_BASE + 1}?utm_source=taxscan-whatsapp&utm_medium=whatsapp&utm_campaign=whatsapp-premium&utm_content=${ID_BASE + 1}`);
     const draft = rows.find((r) => r.headline === 'Draft story')!;
     const [head, blank, link, ...rest] = draft.text.split('\n');
     expect([head, blank, rest]).toEqual(['*Draft story*', '', []]);
     const u = new URL(link);
     expect(u.origin + u.pathname).toBe(newUrl('income-tax', 'draft'));
-    expect(Object.fromEntries(u.searchParams)).toEqual({ utm_source: 'taxscan-whatsapp', utm_medium: 'social', utm_campaign: 'whatsapp-premium', utm_content: SLUG('draft') }); // no id in today's URLs: the slug
+    expect(Object.fromEntries(u.searchParams)).toEqual({ utm_source: 'taxscan-whatsapp', utm_medium: 'whatsapp', utm_campaign: 'whatsapp-premium', utm_content: SLUG('draft') }); // no id in today's URLs: the slug
     expect(draft.text).not.toContain('Body of'); // no short line (the old sheet: title + link)
   });
 
@@ -201,7 +201,7 @@ describe('3. the ready post', () => {
   it('the new campaign is its own constant; the channel queue keeps whatsapp-channel; nothing else about the link changes', () => {
     expect(WA_PREMIUM_UTM_CAMPAIGN).toBe('whatsapp-premium');
     expect(WA_UTM_CAMPAIGN).toBe('whatsapp-channel');
-    expect(withWhatsAppPremiumUtm('https://www.taxscan.in/gst/x', 'x')).toBe('https://www.taxscan.in/gst/x?utm_source=taxscan-whatsapp&utm_medium=social&utm_campaign=whatsapp-premium&utm_content=x');
+    expect(withWhatsAppPremiumUtm('https://www.taxscan.in/gst/x', 'x')).toBe('https://www.taxscan.in/gst/x?utm_source=taxscan-whatsapp&utm_medium=whatsapp&utm_campaign=whatsapp-premium&utm_content=x');
   });
 
   it('is null for what is not a post: not an article, an empty headline, an off-allowlist host', () => {

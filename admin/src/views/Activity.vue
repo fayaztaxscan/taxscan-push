@@ -5,6 +5,7 @@ import { useAuth } from '../composables/useAuth';
 import type { ApiError } from '../composables/useApi';
 import CampaignDetail from '../components/CampaignDetail.vue';
 import { socialPageName, type SocialChannel } from '../composables/socialPages';
+import { longStamp } from '../composables/deviceView';
 
 type AuditUser = { id: string; email: string; role: 'ADMIN' | 'PUBLISHER' };
 
@@ -78,6 +79,17 @@ const ACTIONS = [
   'SSO_LINKED',
   'SSO_UNLINKED',
   'SSO_STATUS_DEACTIVATED',
+  // WhatsApp Devices (brief 2026-12-10-whatsapp-devices)
+  'WHATSAPP_DEVICE_CREATED',
+  'WHATSAPP_DEVICE_UPDATED',
+  'WHATSAPP_DEVICE_MEMBERS_SET',
+  'WHATSAPP_SENIOR_SET',
+  'WHATSAPP_AD_CREATED',
+  'WHATSAPP_AD_UPDATED',
+  'WHATSAPP_AD_STATUS_CHANGED',
+  'WHATSAPP_PLAN_SET',
+  'WHATSAPP_REPOST_REQUESTED',
+  'WHATSAPP_REPOST_CANCELLED',
 ] as const;
 
 const api = useApi();
@@ -129,6 +141,14 @@ function localToIso(local: string): string | null {
   // Treat them as local time and convert to ISO for the API.
   if (!local) return null;
   return new Date(local).toISOString();
+}
+
+/** `prefix` + “Name” in curly quotes, or `fallback` (a plain noun) when the entry carries no name. */
+function waName(v: unknown, fallback: string, prefix = ''): string {
+  return typeof v === 'string' && v.trim() ? `${prefix}“${v.trim()}”` : fallback;
+}
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
 }
 
 function summarize(item: AuditItem): string {
@@ -230,6 +250,49 @@ function summarize(item: AuditItem): string {
       return `The CMS says ${item.user ? item.user.email : 'a linked user'} is no longer active: their sessions were ended and password sign-in is closed until an administrator unlinks them`;
     case 'DIGEST_AD_ARCHIVED':
       return `Archived digest ad “${m.name ?? '—'}”`;
+    // WhatsApp Devices. Metadata is ids, names and counts only (never an address or a post text), and an entry may carry less than
+    // these keys (a device change names no device), so every sentence reads it defensively and falls back to a plain noun. The Who
+    // column names the person.
+    case 'WHATSAPP_DEVICE_CREATED': {
+      const nm = waName(m.name, '');
+      return `Added WhatsApp device${nm ? ' ' + nm : ''}${typeof m.slug === 'string' && m.slug ? ` (code ${m.slug})` : ''}`;
+    }
+    case 'WHATSAPP_DEVICE_UPDATED': {
+      const changed = Array.isArray(m.changed) ? (m.changed as unknown[]).map(String) : [];
+      const dev = waName(m.name, 'a WhatsApp device', 'WhatsApp device ');
+      if (m.active === false) return `Switched off ${dev}`;
+      if (m.active === true) return `Switched on ${dev}`;
+      return `Updated ${dev}${changed.length ? `: ${changed.join(', ')}` : ''}`;
+    }
+    case 'WHATSAPP_DEVICE_MEMBERS_SET': {
+      const counts = typeof m.added === 'number' && typeof m.removed === 'number' ? `, ${m.added} added, ${m.removed} removed` : '';
+      return `Set who posts on ${waName(m.name, 'a WhatsApp device', 'WhatsApp device ')}${typeof m.count === 'number' ? ` (${plural(m.count, 'person', 'people')} now${counts})` : ''}`;
+    }
+    case 'WHATSAPP_SENIOR_SET':
+      return m.senior === true ? 'Ticked Senior for a user (WhatsApp Devices)' : m.senior === false ? 'Removed the Senior tick from a user (WhatsApp Devices)' : 'Changed a user’s Senior tick (WhatsApp Devices)';
+    case 'WHATSAPP_AD_CREATED':
+      return `Added ${waName(m.title ?? m.name, 'a WhatsApp ad', 'WhatsApp ad ')}${typeof m.advertiser === 'string' && m.advertiser ? ` for ${m.advertiser}` : ''}`;
+    case 'WHATSAPP_AD_UPDATED': {
+      const changed = Array.isArray(m.changed) ? (m.changed as unknown[]).map(String) : [];
+      return `Edited ${waName(m.title ?? m.name, 'a WhatsApp ad', 'WhatsApp ad ')}${changed.length ? `: ${changed.join(', ')}` : ''}`;
+    }
+    case 'WHATSAPP_AD_STATUS_CHANGED': {
+      const from = typeof m.from === 'string' ? m.from.toLowerCase() : null;
+      const to = typeof (m.to ?? m.status) === 'string' ? String(m.to ?? m.status).toLowerCase() : null;
+      return `Changed ${waName(m.title ?? m.name, 'a WhatsApp ad', 'WhatsApp ad ')}${from && to ? ` from ${from} to ${to}` : to ? ` to ${to}` : ''}`;
+    }
+    case 'WHATSAPP_PLAN_SET': {
+      const n = [m.devices, m.deviceCount, m.count].find((v) => typeof v === 'number') as number | undefined;
+      const day = typeof m.day === 'string' && m.day ? ` for ${m.day}` : '';
+      return `${m.cleared === true ? 'Cleared' : 'Set'} the plan note${day}${n !== undefined ? ` on ${plural(n, 'device', 'devices')}` : ''}`;
+    }
+    case 'WHATSAPP_REPOST_REQUESTED': {
+      const n = [m.deviceCount, m.devices, m.count].find((v) => typeof v === 'number') as number | undefined;
+      const from = typeof m.postFrom === 'string' && longStamp(m.postFrom) !== '—' ? `, from ${longStamp(m.postFrom)} IST` : '';
+      return `Asked ${n !== undefined ? plural(n, 'device', 'devices') : 'devices'} to post an article again${from}`;
+    }
+    case 'WHATSAPP_REPOST_CANCELLED':
+      return `Cancelled a repost request${typeof m.removed === 'number' ? ` (${plural(m.removed, 'device', 'devices')} had not posted yet)` : ''}`;
     case 'DIGEST_TEMPLATE_SAVED': {
       const who = m.audience === 'PREMIUM' ? 'Premium' : 'Free';
       const changed = Array.isArray(m.changed) ? (m.changed as string[]) : null;
