@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { useApi } from '../composables/useApi';
+import { LIST_REQUEST, useApi } from '../composables/useApi';
 import { deviceErrorMessage, longStamp, type MeResult, type RepostRequestView } from '../composables/deviceView';
 import { readPref, writePref } from '../composables/waBrowser';
 import WaDevicePost from '../components/WaDevicePost.vue';
@@ -47,7 +47,7 @@ async function load(): Promise<void> {
   loading.value = true;
   loadError.value = null;
   try {
-    const data = await api.get<MeResult>('/api/whatsapp-devices/me');
+    const data = await api.get<MeResult>('/api/whatsapp-devices/me', LIST_REQUEST);
     me.value = data;
     const savedTab = readPref('tab') as Tab | null;
     tab.value = tabs.value.some((t) => t.key === savedTab) ? (savedTab as Tab) : 'post';
@@ -73,7 +73,7 @@ function pickDevice(id: string): void {
 /** Devices were added, renamed or switched off on the Devices tab: re-read who can open what. */
 async function refreshMe(): Promise<void> {
   try {
-    const data = await api.get<MeResult>('/api/whatsapp-devices/me');
+    const data = await api.get<MeResult>('/api/whatsapp-devices/me', LIST_REQUEST);
     me.value = data;
     if (!data.devices.some((d) => d.id === deviceId.value)) deviceId.value = data.devices[0]?.id ?? null;
   } catch {
@@ -100,7 +100,7 @@ onMounted(load);
 
     <div v-if="loadError" class="banner err" role="alert">
       {{ loadError }}
-      <button type="button" class="btn btn-mini" style="margin-left: 8px" :disabled="loading" @click="load">Try again</button>
+      <button type="button" class="btn btn-mini wad-retry" style="margin-left: 8px" :disabled="loading" @click="load">Refresh</button>
     </div>
     <p v-else-if="!me" class="muted" style="font-size: 14px">Loading…</p>
 
@@ -177,6 +177,10 @@ onMounted(load);
   outline-color: #fff;
 }
 @media (max-width: 720px) {
+  .wad-retry {
+    min-height: 44px; /* the button "Taking too long — tap Refresh" points at */
+    padding: 0 16px;
+  }
   .wad-tabs {
     display: flex;
     width: 100%;

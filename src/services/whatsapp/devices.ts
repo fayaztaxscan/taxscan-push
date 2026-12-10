@@ -8,7 +8,7 @@ import { articleContentOf, cleanHeadline } from './postText';
 import { pushKindOf } from './pushText';
 import { DEVICE_WINDOW_HOURS, isPromoKind, listPushRows, skippedOn } from './pushRows';
 import { istDay, istDayBounds, istTime, type QueueOpts } from './queue';
-import { buildPromoCard, promoDestination, promoImageUrls, promoText, skipKeyOf, type ListRef, type PromoRowLite } from './promos';
+import { buildPromoCard, promoDestination, promoImageUrls, promoTexts, skipKeyOf, type ListRef, type PromoRowLite } from './promos';
 import { lastAgainPostedOf, openAgainCounts, openAgainOf } from './promoAgain';
 import { withWhatsAppDeviceUtm } from './utm';
 import type {
@@ -259,15 +259,28 @@ export async function getDeviceList(portal: string, deviceId: string, actor: Act
     visibleRows(portal, device.slug, now, opts),
     prisma.whatsAppDevicePlan.findUnique({ where: { deviceId_day: { deviceId, day } } }),
   ]);
-  const marks = pushRows.length
-    ? await prisma.whatsAppDevicePost.findMany({ where: { deviceId, articleKey: { in: pushRows.map((r) => r.key) } }, include: { actedBy: { select: { id: true, email: true } } } })
-    : [];
+  opts.deadline?.check();
+  // Everything below needs only the pushes, and the reads do not depend on each other, so they go out together (brief 2026-12-10-whatsapp-lists-speed): this
+  // device's marks, the promos' tracked links (every missing one made in ONE batch), the due repost requests, today's marks, the open "again" request (and its
+  // picture), the last repeat posted and the pictures of the listed promos.
+  const promoPushes = pushRows.filter((r) => isPromoKind(r.kind));
+  const [marks, promoPosts, reposts, markTimesOfDevice, againPair, lastAgain, promoImages] = await Promise.all([
+    pushRows.length
+      ? prisma.whatsAppDevicePost.findMany({ where: { deviceId, articleKey: { in: pushRows.map((r) => r.key) } }, include: { actedBy: { select: { id: true, email: true } } } })
+      : Promise.resolve([]),
+    promoTexts(promoPushes.map((r) => ({ id: r.campaignId, title: r.headline, url: r.url })), ref, opts.deadline?.check),
+    dueReposts(device, now),
+    markTimes([deviceId], now),
+    openAgainOf(ref, now, opts.deadline?.check).then(async (g) => ({ again: g, images: g ? await promoImageUrls([g.campaignId]) : new Map<string, string>() })),
+    lastAgainPostedOf(ref, now, opts.deadline?.check),
+    promoImageUrls(promoPushes.map((r) => r.campaignId)),
+  ]);
   const markOf = new Map(marks.map((m) => [m.articleKey, m]));
   const rows: DeviceRow[] = [];
   for (const r of pushRows) {
     const ad = isPromoKind(r.kind);
     // an article's post is the device-tagged link; a promo's is its title + THIS device's tracked /go/ link (made the first time it is listed)
-    const text = ad ? await promoText({ id: r.campaignId, title: r.headline, url: r.url }, ref) : buildDevicePostText({ title: r.headline, url: r.url }, device.slug);
+    const text = ad ? promoPosts.get(r.campaignId) : buildDevicePostText({ title: r.headline, url: r.url }, device.slug);
     if (!text) continue;
     const m = markOf.get(r.key);
     rows.push({
@@ -275,7 +288,6 @@ export async function getDeviceList(portal: string, deviceId: string, actor: Act
       ...(r.kind ? { kind: r.kind } : {}), status: m ? m.status : 'TODO', actedBy: personOf(m?.actedBy), actedAt: m ? m.actedAt.toISOString() : null, text, ad,
     });
   }
-  const reposts = await dueReposts(device, now);
   const todoRows = rows.filter((r) => r.status === 'TODO' && !r.ad); // "Copy next 2" is articles only
   const openReposts = reposts.filter((r) => r.status === 'TODO');
 
@@ -285,14 +297,14 @@ export async function getDeviceList(portal: string, deviceId: string, actor: Act
   ].slice(0, NEXT_COUNT);
   const next: NextArticles | null = items.length ? { items: items.map((i) => i.ref), text: items.map((i) => i.text).join('\n\n') } : null;
 
-  const times = (await markTimes([deviceId], now)).get(deviceId)!;
+  const times = markTimesOfDevice.get(deviceId)!;
   const promos: PromoRowLite[] = rows
     .filter((r) => r.ad)
     .map((r) => ({ key: r.key, campaignId: r.campaignId, headline: r.headline, kind: r.kind as 'course' | 'product' | 'page', pushedAt: r.pushedAt, pushedTime: r.pushedTime, status: r.status, text: r.text, actedAt: r.actedAt }));
-  const again = await openAgainOf(ref, now);
+  const again = againPair.again;
   const adCard = buildPromoCard({
-    promos, images: await promoImageUrls([...promos.map((p) => p.campaignId), ...(again ? [again.campaignId] : [])]), articlesPerAd: device.articlesPerAd,
-    articlesSinceAd: articlesSinceLastAd(times), again, lastAgain: await lastAgainPostedOf(ref, now),
+    promos, images: new Map([...promoImages, ...againPair.images]), articlesPerAd: device.articlesPerAd,
+    articlesSinceAd: articlesSinceLastAd(times), again, lastAgain,
   });
 
   const stat = statOf(times, device.articlesPerAd);
@@ -447,12 +459,15 @@ export async function getPlanOverview(portal: string, day: string, now: Date, op
     listPushRows(portal, now, opts),
   ]);
   const promoRows = pushRows.filter((r) => isPromoKind(r.kind));
-  const marked = promoRows.length
-    ? await prisma.whatsAppDevicePost.findMany({ where: { deviceId: { in: devices.map((d) => d.id) }, articleKey: { in: promoRows.map((r) => r.key) } }, select: { deviceId: true, articleKey: true } })
-    : [];
+  opts.deadline?.check();
+  const [marked, againOpen] = await Promise.all([
+    promoRows.length
+      ? prisma.whatsAppDevicePost.findMany({ where: { deviceId: { in: devices.map((d) => d.id) }, articleKey: { in: promoRows.map((r) => r.key) } }, select: { deviceId: true, articleKey: true } })
+      : Promise.resolve([]),
+    openAgainCounts(devices.map((d) => d.id), now),
+  ]);
   const done = new Set(marked.map((m) => `${m.deviceId}|${m.articleKey}`));
   const noteOf = new Map(plans.map((p) => [p.deviceId, p.note]));
-  const againOpen = await openAgainCounts(devices.map((d) => d.id), now);
   const out: PlanOverview['devices'] = [];
   for (const d of devices) {
     const st = stats.get(d.id)!;

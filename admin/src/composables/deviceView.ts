@@ -6,6 +6,7 @@
  * direction lives here. The client never builds a post, a link or an ad choice: those come from the server verbatim.
  */
 import type { DeviceRepostRow, PromoCard, RepostRequestView, RowStatus } from '../../../src/services/whatsapp/deviceTypes';
+import { listSlowMessage } from './listSlow';
 
 export type {
   AdReport,
@@ -252,6 +253,8 @@ const CODE_WORDS: Record<string, string> = {
 export function deviceErrorMessage(e: unknown, fallback = 'That did not work. Please try again.'): string {
   const err = e as ErrLike | undefined;
   if (err?.outcomeUnknown) return err.message ?? 'No reply from the server in time.';
+  const slow = listSlowMessage(e); // a list the server gave up on: always the one sentence that points at Refresh
+  if (slow) return slow;
   const code = errorCode(e);
   const body = err?.body as { message?: unknown } | undefined;
   if (typeof body?.message === 'string' && body.message.trim()) return body.message.trim();

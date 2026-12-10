@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useApi, type RequestOptions } from '../composables/useApi';
+import { LIST_REQUEST, useApi, type RequestOptions } from '../composables/useApi';
 import {
   deviceErrorMessage,
   errorCode,
@@ -80,7 +80,7 @@ const strip = ref<Record<string, { articlesPosted: number; adsPosted: number; ga
 async function loadStrip(): Promise<void> {
   if (!props.isAdmin) return;
   try {
-    const plan = await api.get<PlanOverview>('/api/whatsapp-devices/plan');
+    const plan = await api.get<PlanOverview>('/api/whatsapp-devices/plan', LIST_REQUEST);
     const next: typeof strip.value = {};
     for (const d of plan.devices) next[d.device.id] = d.today;
     strip.value = next;
@@ -123,7 +123,7 @@ async function load(quiet = false): Promise<boolean> {
     notice.value = null;
   }
   try {
-    const data = await api.get<DeviceList>(`/api/whatsapp-devices/${encodeURIComponent(id)}/list`);
+    const data = await api.get<DeviceList>(`/api/whatsapp-devices/${encodeURIComponent(id)}/list`, LIST_REQUEST);
     if (seq !== loadSeq || id !== props.deviceId) return true;
     const anchor = scrollAnchor();
     list.value = data;

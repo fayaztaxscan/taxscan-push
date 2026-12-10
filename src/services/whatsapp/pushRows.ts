@@ -28,8 +28,8 @@ export async function listPushRows(portal: string, now: Date, opts: QueueOpts = 
   const days: string[] = [];
   for (let t = istDayBounds(istDay(since)).start.getTime(); t <= now.getTime(); t += DAY_MS) days.push(istDay(new Date(t)));
   const seen = new Map<string, { key: string; campaignId: string; pushedAt: Date; headline: string; category: string | null; kind?: PushKind }>();
-  for (const day of days) {
-    const q = await getQueue(portal, day, opts);
+  // the days are independent reads (brief 2026-12-10-whatsapp-lists-speed); folded in day order, so the first day to list a key still wins
+  for (const q of await Promise.all(days.map((day) => getQueue(portal, day, opts)))) {
     for (const r of q.rows) {
       if (r.skipReason) continue;
       const at = new Date(r.pushedAt);
@@ -38,6 +38,7 @@ export async function listPushRows(portal: string, now: Date, opts: QueueOpts = 
     }
   }
   if (seen.size === 0) return [];
+  opts.deadline?.check();
   const camps = await prisma.campaign.findMany({ where: { id: { in: [...seen.values()].map((r) => r.campaignId) } }, select: { id: true, url: true, socialSkip: true } });
   const campOf = new Map(camps.map((c) => [c.id, c]));
   return [...seen.values()]

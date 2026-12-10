@@ -1,5 +1,4 @@
 import { randomInt } from 'node:crypto';
-import { Prisma } from '@prisma/client';
 import { env } from '../../lib/env';
 import { prisma } from '../../lib/prisma';
 import { istDay } from './queue';
@@ -29,29 +28,53 @@ export function newGoCode(length: number = GO_CODE_LENGTH): string {
 export const goOrigin = (): string => env.appBaseUrl || env.digest.assetBaseUrl;
 export const goUrl = (code: string): string => `${goOrigin()}/go/${code}`;
 
-const isUnique = (e: unknown, target: string): boolean => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002' && JSON.stringify(e.meta?.target ?? '').includes(target);
+/** A (push, list) pair, and the map key of one in the result of `ensureAdLinks`. */
+export type AdLinkPair = { campaignId: string; listKey: string };
+export const adLinkKey = (p: AdLinkPair): string => `${p.campaignId}|${p.listKey}`;
+
+/** Rounds of "create the missing ones, read the winners back" before giving up (a code collision is the only reason for a second round). */
+const ENSURE_ROUNDS = 3;
 
 /**
- * The link code of this promo push on this list, created the first time it is asked for. Idempotent and race-safe: two pages built at once for the same
- * pair end up with ONE code (the loser of the unique (campaign, list) insert reads the winner's row); a code collision (never in practice) is retried.
+ * The link codes of many (push, list) pairs at once, created for the ones that have none yet — what every list page does on its way to building its posts
+ * (brief 2026-12-10-whatsapp-lists-speed: one at a time, a page with N new promos was ~2N sequential queries on a cold database).
+ *
+ * THREE queries however many pairs there are: ONE `findMany` for the links that exist, ONE `createMany({ skipDuplicates })` for the missing ones (fresh random
+ * codes), ONE `findMany` to read back what is there now. Race-safe: the (campaign, list) primary key decides, `ON CONFLICT DO NOTHING` leaves a concurrent
+ * creator's row alone, and the read-back returns THAT row, so two pages built at once end with ONE code per pair. A pair whose fresh code collided with another
+ * pair's code (never in practice) is simply still missing after the read-back and is tried again with a new code — those pairs only, at most `ENSURE_ROUNDS` times.
+ * An existing pair keeps its code: the link sits in WhatsApp groups for good.
+ *
+ * Result: `adLinkKey(pair)` → code, for every pair asked for.
  */
-export async function ensureAdLink(campaignId: string, listKey: string): Promise<string> {
-  const key = { campaignId_listKey: { campaignId, listKey } };
-  const have = await prisma.whatsAppAdLink.findUnique({ where: key, select: { code: true } });
-  if (have) return have.code;
-  for (let attempt = 0; attempt < 5; attempt++) {
-    try {
-      return (await prisma.whatsAppAdLink.create({ data: { campaignId, listKey, code: newGoCode() }, select: { code: true } })).code;
-    } catch (e) {
-      if (isUnique(e, 'code')) continue; // a code collision: draw another
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-        const won = await prisma.whatsAppAdLink.findUnique({ where: key, select: { code: true } });
-        if (won) return won.code; // someone else created this pair first
-      }
-      throw e;
-    }
+export async function ensureAdLinks(pairs: AdLinkPair[], check?: () => void): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const want = new Map(pairs.map((p) => [adLinkKey(p), { campaignId: p.campaignId, listKey: p.listKey }]));
+  if (want.size === 0) return out;
+  const readBack = async (missing: AdLinkPair[]): Promise<void> => {
+    const rows = await prisma.whatsAppAdLink.findMany({
+      where: { campaignId: { in: [...new Set(missing.map((p) => p.campaignId))] }, listKey: { in: [...new Set(missing.map((p) => p.listKey))] } },
+      select: { campaignId: true, listKey: true, code: true },
+    });
+    for (const r of rows) if (want.has(adLinkKey(r))) out.set(adLinkKey(r), r.code);
+  };
+  await readBack([...want.values()]);
+  for (let round = 0; round < ENSURE_ROUNDS; round++) {
+    const missing = [...want.values()].filter((p) => !out.has(adLinkKey(p)));
+    if (missing.length === 0) return out;
+    check?.(); // a list that has already run out of time stops here instead of writing more
+    await prisma.whatsAppAdLink.createMany({ data: missing.map((p) => ({ campaignId: p.campaignId, listKey: p.listKey, code: newGoCode() })), skipDuplicates: true });
+    await readBack(missing);
   }
-  throw new Error('could not draw a free link code');
+  if ([...want.values()].some((p) => !out.has(adLinkKey(p)))) throw new Error('could not draw a free link code');
+  return out;
+}
+
+/** The link code of ONE promo push on ONE list, created the first time it is asked for (the batch above, for a single pair). */
+export async function ensureAdLink(campaignId: string, listKey: string): Promise<string> {
+  const code = (await ensureAdLinks([{ campaignId, listKey }])).get(adLinkKey({ campaignId, listKey }));
+  if (!code) throw new Error('could not draw a free link code');
+  return code;
 }
 
 /** What `/go/:code` needs: the push and the list it was made for. null = unknown code. */
