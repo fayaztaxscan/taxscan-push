@@ -69,3 +69,19 @@ Parent tests 14 and 15, plus:
 - `requestClientIp` (src/lib) for the limiter key; existing public routes (`/social-images/:file`, `/api/track`) for patterns.
 - Cloudflare proxies push.taxscan.in: `no-store` keeps the 302 from being cached.
 - House share-card style: `admin/src/components/ShareCard.vue`; IST helpers used by Reports → Audience.
+
+## Follow-up 1 (owner, 10 Dec): device colours match their names in Reports → WhatsApp
+> Owner: "do the colour fix too" (builder note on PR #131: "Blue" draws teal, "White" pink).
+
+Same branch, same REPORT. `admin/src/composables/whatsappReadsView.ts` `assignStyles` (+ share card / legend use the same map):
+- A device whose **name** (case-insensitive, trimmed) is a colour word gets that colour, fixed: blue `#2563eb`, white = **white
+  fill with a 1 px slate outline** (`#64748b`; bars, legend swatches and table swatches all outlined so it is visible on white),
+  black `#111827`, red `#dc2626`, green `#16a34a`, yellow `#eab308`, orange `#ea580c`, purple `#7c3aed`, pink `#db2777`,
+  grey/gray `#6b7280`, brown `#92400e`, teal `#0d9488`, navy → keep distinct from Premium (use `#1e3a8a`).
+- **WhatsApp Channel** moves off sky blue (it would read as "Blue") to WhatsApp green-teal `#25a18e`; Premium stays navy;
+  Other stays `#94a3b8`. If a device is named "green"/"teal", it still gets its word colour and Channel keeps its own — check the two
+  are told apart (different lightness) and note it in the REPORT.
+- Devices with non-colour names (ABD…) keep the hashed palette, but the palette must never hand them a hue that a colour-named
+  device present in the same report already uses (drop those slots for that report).
+- Tests: Blue → `#2563eb`, White → white + outline, ABD never gets blue/white when Blue/White are present, Channel ≠ Blue.
+- Screenshot the tab with ABD / Blue / White / Channel / Premium present (desktop + 360 px).
