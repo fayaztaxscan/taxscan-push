@@ -72,7 +72,7 @@ Each one must PASS in the REPORT.
   `name`/`short_name` for an installed app whose identity (start_url / id) is unchanged.
 
 ## Follow-up 1 (owner, 10 Dec): clearer WhatsApp names
-> "Under the menu Push, the item 'Whatsapp' is actually Taxscan Channel in Whatsapp. The naming is confusing. Similarly,
+> "Under the menu Social (owner corrected from Push), the item 'Whatsapp' is actually Taxscan Channel in Whatsapp. The naming is confusing. Similarly,
 > 'Premium group' is actually Whatsapp Premium Group."
 
 Text only, same branch and REPORT:
