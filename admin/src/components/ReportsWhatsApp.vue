@@ -109,7 +109,7 @@ const hasViews = computed(() => !!ready.value && ready.value.keys.length > 0);
 const legend = computed(() => {
   const m = model.value;
   if (!m) return [];
-  return [...m.series].sort((a, b) => b.total - a.total).map((s) => ({ id: s.id, color: s.color, label: s.label }));
+  return [...m.series].sort((a, b) => b.total - a.total).map((s) => ({ id: s.id, color: s.color, outline: s.outline, label: s.label }));
 });
 const summary = computed(() => (ready.value && model.value ? summaryRows(ready.value, model.value) : []));
 const grid = computed(() => (ready.value && model.value ? matrix(ready.value, model.value) : null));
@@ -267,7 +267,7 @@ onBeforeUnmount(() => {
               <template v-if="manyBuckets"> A long range reads better “By week”.</template>
             </p>
             <ul class="legend" aria-label="Key">
-              <li v-for="s in legend" :key="s.id"><i :style="{ backgroundColor: s.color }" />{{ s.label }}</li>
+              <li v-for="s in legend" :key="s.id"><i :class="{ outlined: s.outline }" :style="{ backgroundColor: s.color }" />{{ s.label }}</li>
               <li v-if="model.anyUncounted"><i class="hatch-sw" />Not counted (not zero)</li>
               <li v-if="model.anyPartlyCounted"><i class="part-sw" />Some days not counted</li>
             </ul>
@@ -293,7 +293,7 @@ onBeforeUnmount(() => {
                 <tr v-for="r in summary" :key="r.key">
                   <td class="cell-lead l">
                     <span class="lead-row">
-                      <span class="tagname"><i class="sw" :style="{ backgroundColor: r.color }" />{{ r.label }}</span>
+                      <span class="tagname"><i class="sw" :class="{ outlined: r.outline }" :style="{ backgroundColor: r.color }" />{{ r.label }}</span>
                       <span v-if="r.change" class="chg-sm" :class="r.change.dir" :title="r.changeTitle">{{ r.change.text }}<small> vs previous</small></span>
                     </span>
                   </td>
@@ -328,7 +328,7 @@ onBeforeUnmount(() => {
                 </thead>
                 <tbody>
                   <tr v-for="r in grid.rows" :key="r.key">
-                    <td class="heat-label" :title="r.label"><i class="sw" :style="{ backgroundColor: r.color }" />{{ r.label }}</td>
+                    <td class="heat-label" :title="r.label"><i class="sw" :class="{ outlined: r.outline }" :style="{ backgroundColor: r.color }" />{{ r.label }}</td>
                     <td v-for="(c, i) in r.cells" :key="i" :class="{ none: c.none }" :title="c.none ? 'not counted' : undefined">{{ c.text }}</td>
                     <td class="td-total">{{ r.total }}</td>
                   </tr>
@@ -347,7 +347,7 @@ onBeforeUnmount(() => {
             <p class="wa-sub">The 10 most-read for each tag over this range. Tap a tag to open its list.</p>
             <details v-for="t in tops" :key="t.key" class="wa-top">
               <summary>
-                <span class="t-label"><i class="sw" :style="{ backgroundColor: t.color }" />{{ t.label }}</span>
+                <span class="t-label"><i class="sw" :class="{ outlined: t.outline }" :style="{ backgroundColor: t.color }" />{{ t.label }}</span>
                 <span class="t-total">{{ t.total }}</span>
               </summary>
               <ol v-if="t.items.length" class="top-list">
@@ -625,6 +625,11 @@ onBeforeUnmount(() => {
   margin-right: 7px;
   flex: none;
   vertical-align: baseline;
+}
+/* A white tag has no edge on a white page: the same 1 px slate outline the chart draws on its bars (OUTLINE_COLOR). */
+.sw.outlined,
+.legend i.outlined {
+  box-shadow: inset 0 0 0 1px #64748b;
 }
 
 /* ---- By tag (stacks into cards on a phone: app.css table.stack) ---- */

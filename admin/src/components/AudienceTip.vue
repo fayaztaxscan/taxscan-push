@@ -12,6 +12,8 @@ export type TipRow = {
   /** A colour key before the label (a swatch, or a round dot for the net). */
   color?: string;
   shape?: 'box' | 'dot';
+  /** A white key: drawn with a slate outline so it shows on the white tooltip. */
+  outline?: boolean;
   /** A sub-row, indented and muted. */
   indent?: boolean;
   /** A total: bold, with a hairline above. */
@@ -61,7 +63,7 @@ watch(() => props.tip, place, { deep: true, immediate: true });
       :class="{ indent: r.indent, total: r.total }"
     >
       <span class="tip-key">
-        <span v-if="r.color" class="tip-swatch" :class="r.shape" :style="{ backgroundColor: r.color }" />
+        <span v-if="r.color" class="tip-swatch" :class="[r.shape, { outlined: r.outline }]" :style="{ backgroundColor: r.color }" />
         {{ r.label }}
       </span>
       <span class="tip-val">{{ r.value }}</span>
@@ -142,6 +144,9 @@ watch(() => props.tip, place, { deep: true, immediate: true });
 }
 .tip-swatch.dot {
   border-radius: 50%;
+}
+.tip-swatch.outlined {
+  box-shadow: inset 0 0 0 1px #64748b;
 }
 .tip-note {
   margin: 5px 0 0;

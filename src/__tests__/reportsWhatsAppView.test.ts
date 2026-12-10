@@ -1,8 +1,12 @@
 import {
   CHANNEL_COLOR,
+  CHANNEL_FALLBACKS,
+  CLASH_DISTANCE,
   DEVICE_COLORS,
   OTHER_COLOR,
+  OUTLINE_COLOR,
   PREMIUM_COLOR,
+  WORD_COLORS,
   assignStyles,
   bucketHead,
   bucketTag,
@@ -12,6 +16,8 @@ import {
   changeView,
   chartLayout,
   canShareRange,
+  colourDistance,
+  colourWord,
   countedNote,
   emptyMessage,
   customDays,
@@ -195,6 +201,147 @@ describe('colours follow the key, not its rank', () => {
     expect(folded).toHaveLength(keys.length - DEVICE_COLORS.length);
     for (const k of folded) expect(s.get(k.key)?.color).toBe(OTHER_COLOR);
     expect(new Set(keys.filter((k) => !s.get(k.key)?.folded).map((k) => s.get(k.key)?.color)).size).toBe(DEVICE_COLORS.length);
+  });
+});
+
+describe('a device named after a colour is drawn in that colour', () => {
+  const premium = { key: 'whatsapp-premium', kind: 'premium' as const, label: 'WhatsApp Premium Group' };
+  const channel = { key: 'whatsapp-channel', kind: 'channel' as const, label: 'WhatsApp Channel' };
+  const device = (name: string) => ({ key: `whatsapp-${name.toLowerCase().trim()}`, kind: 'device' as const, label: name });
+  const colourOf = (s: ReturnType<typeof assignStyles>, key: string) => s.get(key)?.color;
+
+  it('Blue is blue and White is white with a slate outline, whatever else is in the report', () => {
+    const alone = assignStyles([device('Blue')]);
+    expect(colourOf(alone, 'whatsapp-blue')).toBe('#2563eb');
+    expect(alone.get('whatsapp-blue')?.outline).toBe(false);
+
+    const full = assignStyles([premium, channel, device('ABD'), device('Blue'), device('White')]);
+    expect(colourOf(full, 'whatsapp-blue')).toBe('#2563eb');
+    expect(colourOf(full, 'whatsapp-white')).toBe('#ffffff');
+    expect(full.get('whatsapp-white')?.outline).toBe(true);
+    expect(OUTLINE_COLOR).toBe('#64748b');
+    // Nothing else is outlined: only white needs it.
+    expect([...full.entries()].filter(([, v]) => v.outline).map(([k]) => k)).toEqual(['whatsapp-white']);
+  });
+
+  it('knows the colour words: any case, spaces around, only the whole name, gray = grey', () => {
+    expect(colourWord(' BLUE ')).toBe('blue');
+    expect(colourWord('Gray')).toBe('grey');
+    expect(colourWord('Blue 2')).toBeNull();
+    expect(colourWord('ABD')).toBeNull();
+    expect(colourWord('')).toBeNull();
+    expect(colourWord(undefined)).toBeNull();
+    expect(WORD_COLORS).toMatchObject({
+      blue: '#2563eb', white: '#ffffff', black: '#111827', red: '#dc2626', green: '#16a34a', yellow: '#eab308', orange: '#ea580c',
+      purple: '#7c3aed', pink: '#db2777', grey: '#6b7280', gray: '#6b7280', brown: '#92400e', teal: '#0d9488', navy: '#1e3a8a',
+    });
+  });
+
+  it('a non-colour name (ABD) never gets a colour a colour-named device is using, or any near it', () => {
+    const s = assignStyles([premium, channel, device('ABD'), device('Blue'), device('White')]);
+    const abd = colourOf(s, 'whatsapp-abd') as string;
+    expect(abd).not.toBe('#2563eb');
+    expect(abd).not.toBe('#ffffff');
+    expect(DEVICE_COLORS as readonly string[]).toContain(abd);
+    for (const key of ['whatsapp-blue', 'whatsapp-white', 'whatsapp-channel', 'whatsapp-premium']) {
+      expect(colourDistance(abd, colourOf(s, key) as string)).toBeGreaterThanOrEqual(CLASH_DISTANCE);
+    }
+  });
+
+  it('a hashed colour close to a colour-named device is dropped for that report (and only for that report)', () => {
+    const names = ['ABD', 'XYZ', 'Q', 'R'].map(device);
+    const plain = assignStyles(names);
+    expect(new Set(names.map((d) => colourOf(plain, d.key))).size).toBe(4); // four free colours, four devices
+
+    // Red takes the rust colour off the table, Yellow the amber one, Pink the pink one: three devices, one free colour left, the rest fold.
+    const crowded = assignStyles([...names, device('Red'), device('Yellow'), device('Pink')]);
+    const hashed = names.map((d) => crowded.get(d.key)!);
+    const placed = hashed.filter((h) => !h.folded).map((h) => h.color);
+    for (const c of placed) {
+      for (const word of ['whatsapp-red', 'whatsapp-yellow', 'whatsapp-pink']) {
+        expect(colourDistance(c, colourOf(crowded, word) as string)).toBeGreaterThanOrEqual(CLASH_DISTANCE);
+      }
+    }
+    expect(placed).toEqual(['#0f9d8a']); // only the teal one is left
+    expect(hashed.filter((h) => h.folded)).toHaveLength(3);
+    expect(hashed.filter((h) => h.folded).every((h) => h.color === OTHER_COLOR)).toBe(true);
+  });
+
+  it('the Channel is not sky blue any more, and not the colour of the device Blue', () => {
+    expect(CHANNEL_COLOR).toBe('#25a18e');
+    const s = assignStyles([channel, device('Blue')]);
+    expect(colourOf(s, 'whatsapp-channel')).toBe(CHANNEL_COLOR);
+    expect(colourOf(s, 'whatsapp-channel')).not.toBe(colourOf(s, 'whatsapp-blue'));
+    expect(colourDistance(CHANNEL_COLOR, '#2563eb')).toBeGreaterThan(20);
+  });
+
+  it('a device named Teal or Green would be mistaken for the Channel, so the Channel steps aside to a colour no word is close to', () => {
+    expect(colourDistance(CHANNEL_COLOR, WORD_COLORS.teal)).toBeLessThan(CLASH_DISTANCE);
+    expect(colourDistance(CHANNEL_COLOR, WORD_COLORS.green)).toBeLessThan(CLASH_DISTANCE);
+    // every fallback is clear of all thirteen colour words
+    for (const f of CHANNEL_FALLBACKS) for (const w of Object.values(WORD_COLORS)) expect(colourDistance(f, w)).toBeGreaterThanOrEqual(CLASH_DISTANCE);
+    for (const word of ['Teal', 'Green']) {
+      const s = assignStyles([channel, device('ABD'), device(word)]);
+      expect(colourOf(s, 'whatsapp-channel')).toBe(CHANNEL_FALLBACKS[0]);
+      expect(colourDistance(colourOf(s, 'whatsapp-channel') as string, colourOf(s, `whatsapp-${word.toLowerCase()}`) as string)).toBeGreaterThanOrEqual(CLASH_DISTANCE);
+      // the hashed device colours keep away from the colour the Channel actually has
+      const abd = colourOf(s, 'whatsapp-abd') as string;
+      expect(colourDistance(abd, colourOf(s, 'whatsapp-channel') as string)).toBeGreaterThanOrEqual(CLASH_DISTANCE);
+    }
+    // no such device: the Channel is its usual colour; and a Blue / Red / White / Premium report never moves it
+    expect(colourOf(assignStyles([channel, device('ABD'), device('Blue'), device('White'), device('Red'), premium]), 'whatsapp-channel')).toBe(CHANNEL_COLOR);
+    // series id stays 'channel' whatever its colour
+    expect(assignStyles([channel, device('Teal')]).get('whatsapp-channel')?.seriesId).toBe('channel');
+  });
+
+  it('the hashed teal is the Channel’s colour in all but name, so it is not offered when the Channel is present', () => {
+    expect(colourDistance(CHANNEL_COLOR, DEVICE_COLORS[2])).toBeLessThan(CLASH_DISTANCE);
+    const devices = ['ABD', 'XYZ', 'Q', 'R'].map(device);
+    const withChannel = assignStyles([channel, ...devices]);
+    expect(devices.map((d) => colourOf(withChannel, d.key))).not.toContain(DEVICE_COLORS[2]);
+    expect(devices.filter((d) => withChannel.get(d.key)?.folded)).toHaveLength(1);
+  });
+
+  it('Premium stays navy and Other grey; a Navy device is not Premium', () => {
+    expect(PREMIUM_COLOR).toBe('#0b2545');
+    expect(OTHER_COLOR).toBe('#94a3b8');
+    const s = assignStyles([premium, device('Navy')]);
+    expect(colourOf(s, 'whatsapp-navy')).toBe('#1e3a8a');
+    expect(colourDistance('#1e3a8a', PREMIUM_COLOR)).toBeGreaterThanOrEqual(CLASH_DISTANCE);
+  });
+
+  it('two devices cannot share a colour word: the second is an ordinary device', () => {
+    const s = assignStyles([device('Blue'), { key: 'whatsapp-blue-2', kind: 'device', label: 'blue ' }]);
+    expect(s.get('whatsapp-blue')?.color).toBe('#2563eb');
+    expect(s.get('whatsapp-blue-2')?.color).not.toBe('#2563eb');
+  });
+
+  it('a raw tag (no device behind it) is not coloured by its slug', () => {
+    const s = assignStyles([{ key: 'whatsapp-blue', kind: 'tag', label: 'blue' }]);
+    expect(s.get('whatsapp-blue')?.color).not.toBe('#2563eb');
+  });
+
+  it('the outline reaches the model: its series, the legend source, the tooltip, the summary, the grid and the most-read lists', () => {
+    const r = report({
+      keys: [
+        keyRow({ key: 'whatsapp-premium', label: 'WhatsApp Premium Group', kind: 'premium', cells: [null, 10, 20, 30] }),
+        keyRow({ key: 'whatsapp-white', label: 'White', kind: 'device', cells: [null, 3, 2, 1] }),
+        keyRow({ key: 'whatsapp-blue', label: 'Blue', kind: 'device', cells: [null, 5, 5, 5] }),
+      ],
+    });
+    const m = buildModel(r);
+    const white = m.series.find((x) => x.label === 'White');
+    const blue = m.series.find((x) => x.label === 'Blue');
+    expect(white).toMatchObject({ color: '#ffffff', outline: true });
+    expect(blue).toMatchObject({ color: '#2563eb', outline: false });
+    // Premium at the base, then the colour-named devices, then nothing else.
+    expect(m.series.map((x) => x.label)).toEqual(['WhatsApp Premium Group', 'Blue', 'White']);
+    expect(summaryRows(r, m).find((x) => x.label === 'White')).toMatchObject({ color: '#ffffff', outline: true });
+    expect(matrix(r, m).rows.find((x) => x.label === 'White')).toMatchObject({ color: '#ffffff', outline: true });
+    expect(topSections(r, m).find((x) => x.label === 'White')).toMatchObject({ color: '#ffffff', outline: true });
+    const tip = bucketTip(r, m, 1);
+    expect(tip.rows.find((x) => x.label === 'White')).toMatchObject({ color: '#ffffff', outline: true });
+    expect(tip.rows.find((x) => x.label === 'Blue')?.outline).toBe(false);
   });
 });
 

@@ -8,6 +8,7 @@ import {
   chartLayout,
   fmtAxis,
   labelEvery,
+  OUTLINE_COLOR,
   uncountedRuns,
   yAxis,
   type WaModel,
@@ -33,7 +34,7 @@ const layout = computed(() => chartLayout(props.width, n.value, props.phone));
 const axis = computed(() => yAxis(props.model.maxTotal, PLOT_TOP, plotH.value));
 const colX = (pos: number) => layout.value.gutterL + pos * layout.value.colW;
 
-type Seg = { id: string; color: string; d: string };
+type Seg = { id: string; color: string; outline: boolean; d: string };
 type Bar = { pos: number; segs: Seg[]; hatch: boolean };
 
 /** Segments of one bucket, bottom up. A 2 px surface gap between touching segments (when there is room); only the outer end is rounded. */
@@ -50,7 +51,7 @@ const bars = computed<Bar[]>(() => {
       const gap = i > 0 && h > 4 ? 2 : 0;
       const d = roundedEndPath(x, a.baseY - (cum + gap), a.baseY - (cum + h), l.barW, i === present.length - 1 ? 4 : 0);
       cum += h;
-      return { id: s.id, color: s.color, d };
+      return { id: s.id, color: s.color, outline: s.outline, d };
     });
     return { pos, segs, hatch: b.counted < b.days };
   });
@@ -186,7 +187,14 @@ const summary = computed(() => {
         <line :x1="layout.gutterL" :x2="layout.width - layout.gutterR" :y1="axis.baseY" :y2="axis.baseY" stroke="#94a3b8" stroke-width="1.5" />
 
         <g v-for="b in bars" :key="`b${b.pos}`">
-          <path v-for="s in b.segs" :key="s.id" :d="s.d" :fill="s.color" />
+          <path
+            v-for="s in b.segs"
+            :key="s.id"
+            :d="s.d"
+            :fill="s.color"
+            :stroke="s.outline ? OUTLINE_COLOR : undefined"
+            :stroke-width="s.outline ? 1 : undefined"
+          />
           <!-- a bucket counted on only some of its days understates itself: its bar is hatched -->
           <template v-if="b.hatch">
             <path v-for="s in b.segs" :key="`h${s.id}`" :d="s.d" fill="url(#wa-part)" />
