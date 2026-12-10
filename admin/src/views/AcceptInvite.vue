@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useAuth, AuthError } from '../composables/useAuth';
 import { loadMethods, ssoInviteUrl, SSO_OFF, type SsoMethods } from '../composables/ssoView';
+import PasswordInput from '../components/PasswordInput.vue';
 
 const router = useRouter();
 const route = useRoute();
@@ -23,6 +24,8 @@ const password = ref('');
 const confirm = ref('');
 const error = ref<string | null>(null);
 const submitting = ref(false);
+const pwField = ref<InstanceType<typeof PasswordInput> | null>(null);
+const confField = ref<InstanceType<typeof PasswordInput> | null>(null);
 
 const canSubmit = computed(
   () => password.value.length > 0 && password.value === confirm.value && !submitting.value,
@@ -55,6 +58,9 @@ async function onSubmit() {
   submitting.value = true;
   try {
     await acceptInvite(token.value, password.value);
+    // A password that was being shown goes back to hidden before the page changes.
+    pwField.value?.hide();
+    confField.value?.hide();
     router.push('/today');
   } catch (e) {
     error.value = e instanceof AuthError ? e.message : 'Could not accept the invitation.';
@@ -100,10 +106,10 @@ async function onSubmit() {
 
           <div class="form-row">
             <label for="ai-pw">Password</label>
-            <input
+            <PasswordInput
               id="ai-pw"
+              ref="pwField"
               v-model="password"
-              type="password"
               autocomplete="new-password"
               required
               :autofocus="!showSso"
@@ -111,10 +117,10 @@ async function onSubmit() {
           </div>
           <div class="form-row">
             <label for="ai-conf">Confirm password</label>
-            <input
+            <PasswordInput
               id="ai-conf"
+              ref="confField"
               v-model="confirm"
-              type="password"
               autocomplete="new-password"
               required
             />

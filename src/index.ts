@@ -1,6 +1,8 @@
 // IMPORTANT: env import runs dotenv.config() as a side effect — must happen
 // before the startup check so .env values are loaded into process.env first.
 import { env, ssoBootLine } from './lib/env';
+import { authBootLines } from './lib/emailAuth';
+import { isEmailConfigured } from './lib/email';
 import { assertRequiredEnv } from './lib/startupCheck';
 
 // Fail-fast if any required deploy var is unset. Exits non-zero so Railway
@@ -94,6 +96,11 @@ app.listen(env.port, () => {
   // status check only when it is on.
   // eslint-disable-next-line no-console
   console.log(ssoBootLine(env.sso));
+  // "Forgot password?" / "Email me a code": on or off, and why a door that is on cannot send (no e-mail sender, or no APP_BASE_URL for the link).
+  for (const line of authBootLines(env.auth, { configured: isEmailConfigured(), linkBaseKnown: env.appBaseUrl !== '' || env.nodeEnv !== 'production' })) {
+    // eslint-disable-next-line no-console
+    console.log(line);
+  }
   startSsoStatusJob();
   // eslint-disable-next-line no-console
   console.log(noticesBootLine(env.notices, env.audience.cms.allowedIps));

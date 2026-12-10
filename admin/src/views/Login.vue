@@ -2,13 +2,15 @@
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useAuth, AuthError } from '../composables/useAuth';
-import { loadMethods, ssoErrorSentence, ssoStartUrl, SSO_OFF, type SsoMethods } from '../composables/ssoView';
+import { emailCodeOn, forgotPasswordOn, loadMethods, ssoErrorSentence, ssoStartUrl, SSO_OFF, type SsoMethods } from '../composables/ssoView';
+import PasswordInput from '../components/PasswordInput.vue';
 
 const email = ref('');
 const password = ref('');
 const error = ref<string | null>(null);
 const submitting = ref(false);
 const emailInput = ref<HTMLInputElement | null>(null);
+const pwField = ref<InstanceType<typeof PasswordInput> | null>(null);
 
 const router = useRouter();
 const route = useRoute();
@@ -21,6 +23,11 @@ const methodsLoaded = ref(false);
 const ssoError = ref<string | null>(null);
 const showSso = computed(() => methods.value.mode !== 'off');
 const showForm = computed(() => methods.value.mode !== 'sso_only');
+// The two e-mail doors (brief 2026-12-10-forgot-password-email-code): a link shows only for a door that is on, and never without the
+// password form (sso_only closes them, as it closes the form). `next` rides along so a code sign-in lands where this one would.
+const showForgot = computed(() => showForm.value && forgotPasswordOn(methods.value));
+const showCode = computed(() => showForm.value && emailCodeOn(methods.value));
+const nextQuery = computed(() => (route.query.next ? { next: route.query.next as string } : {}));
 
 // Set by useApi when a 401 bounced the user here mid-session, so we explain
 // why they're back at the login screen rather than showing nothing.
@@ -52,6 +59,8 @@ async function onSubmit() {
   submitting.value = true;
   try {
     await login(email.value, password.value);
+    // A password that was being shown goes back to hidden before the page changes.
+    pwField.value?.hide();
     // First-login funnel — if the admin reset this user's password and
     // hasn't changed it yet, force the change before letting them roam.
     if (user.value?.passwordResetRequired) {
@@ -105,10 +114,10 @@ async function onSubmit() {
           </div>
           <div class="form-row">
             <label for="pw">Password</label>
-            <input
+            <PasswordInput
               id="pw"
+              ref="pwField"
               v-model="password"
-              type="password"
               autocomplete="current-password"
               required
             />
@@ -123,6 +132,11 @@ async function onSubmit() {
             </button>
           </div>
         </form>
+
+        <div v-if="showForgot || showCode" class="auth-alt">
+          <router-link v-if="showForgot" to="/forgot-password">Forgot password?</router-link>
+          <router-link v-if="showCode" :to="{ path: '/email-code', query: nextQuery }">Email me a code instead</router-link>
+        </div>
       </template>
     </div>
   </div>
