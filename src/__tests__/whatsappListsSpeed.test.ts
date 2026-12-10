@@ -335,7 +335,7 @@ describe('3. the time limit: a list that is too slow answers 503 list_slow, on t
   afterEach(async () => {
     counter.delayMs = 0;
     deadlineMs = LIST_DEADLINE_MS;
-    await sleep(900); // let the work that was already under way run out
+    await sleep(1100); // let the work that was already under way run out (the slowest round below is 1,000 ms)
     log.mockClear();
   });
 
@@ -347,14 +347,14 @@ describe('3. the time limit: a list that is too slow answers 503 list_slow, on t
 
   it.each(lists)('%s: every database round takes longer than the limit → 503 list_slow right at the limit, with the body the screen shows', async (name, path) => {
     deadlineMs = 300;
-    counter.delayMs = 700;
+    counter.delayMs = 1_000;
     const t0 = Date.now();
     const res = await get(typeof path === 'function' ? path() : path);
     const took = Date.now() - t0;
     expect(res.status).toBe(503);
     expect(res.body).toEqual({ error: 'list_slow', message: 'Taking too long — tap Refresh' });
     expect(took).toBeGreaterThanOrEqual(280);
-    expect(took).toBeLessThan(650); // at the limit, not after the slow round (700 ms)
+    expect(took).toBeLessThan(800); // at the limit (300 ms), not after the slow round (1,000 ms); 500 ms of room for a busy machine
     expect(logged().some((l) => new RegExp(`^\\[whatsapp\\] slow list=${name} ms=\\d+ rows=n/a timed_out=1$`).test(l))).toBe(true);
   });
 
@@ -399,6 +399,43 @@ describe('3. the time limit: a list that is too slow answers 503 list_slow, on t
     await sleep(150);
     process.off('unhandledRejection', onUnhandled);
     expect(unhandled).toEqual([]);
+  });
+
+  // Release check 48551120789: the timer rejected, but `expired` (computed from Date.now()) still said "not yet" for an instant, because a timer
+  // can fire a millisecond before the wall clock reaches the limit. The rejection now marks the deadline in the same step. The clock is injected
+  // here, so this does not depend on how the machine is feeling.
+  it('runList: the deadline agrees with the rejection even when the timer fires BEFORE the clock reaches the limit', async () => {
+    let clock = 1_000;
+    let seen: { check: () => void; expired: boolean } | null = null;
+    const run = runList(
+      'me',
+      (d) => {
+        seen = d;
+        return new Promise<number>(() => undefined); // never answers
+      },
+      { deadlineMs: 50, now: () => clock },
+    );
+    clock = 1_049; // one millisecond short of the limit, and it stays there while the real timer fires
+    expect(seen!.expired).toBe(false); // the clock decides until the timer has fired
+    expect(() => seen!.check()).not.toThrow();
+    await expect(run).rejects.toBeInstanceOf(ListSlowError);
+    expect(clock).toBe(1_049); // the clock never reached the limit...
+    expect(seen!.expired).toBe(true); // ...and still, right after the rejection, the deadline says so
+    expect(() => seen!.check()).toThrow(ListSlowError);
+  });
+
+  it('runList: with no timer involved the clock alone decides, and exactly at the limit counts as expired', async () => {
+    let clock = 5_000;
+    let seen: { check: () => void; expired: boolean } | null = null;
+    const run = runList('me', async (d) => { seen = d; return 1; }, { deadlineMs: 100, now: () => clock });
+    expect(await run).toBe(1);
+    expect(seen!.expired).toBe(false);
+    clock = 5_099;
+    expect(seen!.expired).toBe(false);
+    expect(() => seen!.check()).not.toThrow();
+    clock = 5_100; // exactly the limit
+    expect(seen!.expired).toBe(true);
+    expect(() => seen!.check()).toThrow(ListSlowError);
   });
 });
 
