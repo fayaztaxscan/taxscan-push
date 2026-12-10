@@ -179,7 +179,7 @@ async function handleAuthStop(page: string, status: number | null, d: WorkerDeps
   if (prev?.alertedDay === today) return;
   await mailAdmins(
     `Facebook posting stopped — the ${page} page token was rejected`,
-    `Taxscan Push could not post to the ${page} Facebook page: Facebook answered ${status ?? 'an authorisation error'} (the page access token is invalid, expired or lacks permission).\n\n` +
+    `Taxscan Reach could not post to the ${page} Facebook page: Facebook answered ${status ?? 'an authorisation error'} (the page access token is invalid, expired or lacks permission).\n\n` +
       `No further posts are attempted for this page until a new token is set in Railway (FACEBOOK_${page.toUpperCase()}_PAGE_TOKEN) or the app restarts. ` +
       `Articles pushed meanwhile are kept: they post once posting resumes.\n\n` +
       `The Facebook screen in the admin shows this notice too. (${now.toISOString()})`,

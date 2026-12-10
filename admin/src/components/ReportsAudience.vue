@@ -280,7 +280,7 @@ onBeforeUnmount(() => {
 
     <div v-else-if="model && ready" class="report-sheet aud-sheet" :class="{ refreshing: loading }">
       <div class="report-head">
-        <div class="report-title">Taxscan Push Audience Report</div>
+        <div class="report-title">Taxscan Reach Audience Report</div>
         <div class="report-range">{{ rangeLine }}</div>
       </div>
 

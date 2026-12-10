@@ -105,13 +105,13 @@ export function buildInviteEmail(opts: {
   const inviterText = opts.inviterEmail ? ` by ${opts.inviterEmail}` : '';
   const expires = opts.expiresAt.toUTCString();
 
-  const subject = 'You have been invited to Taxscan Push';
+  const subject = 'You have been invited to Taxscan Reach';
 
   const html = `<!doctype html>
 <html>
   <body style="font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; color: #1a1a1a; line-height: 1.5;">
     <p>Hello,</p>
-    <p>You have been invited${inviter} to join <strong>Taxscan Push</strong> as ${roleLabel}.</p>
+    <p>You have been invited${inviter} to join <strong>Taxscan Reach</strong> as ${roleLabel}.</p>
     <p>Click the button below to set your password and activate your account:</p>
     <p>
       <a href="${escapeHtml(opts.inviteUrl)}"
@@ -134,7 +134,7 @@ export function buildInviteEmail(opts: {
   const text = [
     'Hello,',
     '',
-    `You have been invited${inviterText} to join Taxscan Push as ${roleLabel}.`,
+    `You have been invited${inviterText} to join Taxscan Reach as ${roleLabel}.`,
     '',
     'Open this link to set your password and activate your account:',
     opts.inviteUrl,

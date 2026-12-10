@@ -195,7 +195,7 @@ const hasTelegram = computed(() => campaigns.value.some((c) => c.channels?.teleg
 
 /** The channels a push can reach, in the order the heading names them, with the switch (from /api/auth/me) that turns each on. */
 const CHANNEL_SWITCHES = [
-  ['whatsappQueue', 'WhatsApp'],
+  ['whatsappQueue', 'WhatsApp Channel'],
   ['linkedinPosting', 'LinkedIn'],
   ['facebookPosting', 'Facebook'],
   ['telegramPosting', 'Telegram'],
@@ -235,12 +235,12 @@ function marksFor(c: Campaign): Mark[] {
       short: s === 'POSTED' ? 'WA ✓' : s === 'SKIPPED' ? 'WA –' : 'WA …',
       label:
         s === 'POSTED'
-          ? `WhatsApp: posted${who ? ' by ' + who : ''}${at ? ' at ' + at : ''}`
+          ? `WhatsApp Channel: posted${who ? ' by ' + who : ''}${at ? ' at ' + at : ''}`
           : s === 'SKIPPED'
             ? composeSkipped(d?.whatsapp)
-              ? 'WhatsApp: skipped in Compose'
-              : 'WhatsApp: skipped'
-            : 'WhatsApp: waiting to be posted',
+              ? 'WhatsApp Channel: skipped in Compose'
+              : 'WhatsApp Channel: skipped'
+            : 'WhatsApp Channel: waiting to be posted',
     });
   }
   if (ch.linkedin) {

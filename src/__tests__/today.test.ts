@@ -219,7 +219,7 @@ describe('acceptance 2: every row kind', () => {
     expect(by['page:linkedin:shopscan'].action).toEqual({ label: 'Open LinkedIn', to: '/linkedin' });
     expect(by['page:linkedin:academy'].action).toEqual({ label: 'Open LinkedIn', to: '/linkedin' });
     expect(by.review).toMatchObject({ text: '3 articles in the Review queue.', action: { label: 'Open Review', to: '/review' } });
-    expect(by.whatsapp).toMatchObject({ text: '6 WhatsApp channel posts not marked yet · 4 Premium group stories waiting.', action: { label: 'Open WhatsApp', to: '/whatsapp' } });
+    expect(by.whatsapp).toMatchObject({ text: '6 WhatsApp Channel posts not marked yet · 4 WhatsApp Premium Group stories waiting.', action: { label: 'Open WhatsApp Channel', to: '/whatsapp' } });
     expect(by.backup.text).toMatch(/^The last off-site backup failed \(02:20 IST today\)\./);
     expect(by.backup.action).toBeNull();
     expect(by.reportEmail).toMatchObject({ text: 'The weekly report email did not reach anyone.', action: { label: 'Open Reports', to: '/reports' } });
@@ -252,9 +252,9 @@ describe('acceptance 2: every row kind', () => {
     expect(early.today.digest).toBe('Premium waiting for approval');
   });
 
-  it('WhatsApp: premium only → the row opens the Premium group; the digest switched off → no row and no line', async () => {
+  it('WhatsApp: premium only → the row opens the WhatsApp Premium Group; the digest switched off → no row and no line', async () => {
     const r = await buildToday({ role: 'ADMIN', now: NOW, flags: ALL_ON, sources: quiet({ premiumList: async () => premium(1), digest: async () => digest({ enabled: false }) }) });
-    expect(r.attention).toEqual([{ key: 'whatsapp', tone: 'navy', text: '1 Premium group story waiting.', action: { label: 'Open Premium group', to: '/whatsapp-premium' } }]);
+    expect(r.attention).toEqual([{ key: 'whatsapp', tone: 'navy', text: '1 WhatsApp Premium Group story waiting.', action: { label: 'Open WhatsApp Premium Group', to: '/whatsapp-premium' } }]);
     expect(r.today.digest).toBeNull();
   });
 });

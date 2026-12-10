@@ -545,14 +545,14 @@ export function buildAlertEmail(
     `Daily email digest, ${date}`,
     '',
     ...rows.flatMap(([h, v]) => [`${h}: ${v}`, '']),
-    'This is an internal alert for Taxscan Push administrators. Readers never receive it.',
+    'This is an internal alert for Taxscan Reach administrators. Readers never receive it.',
   ].join('\n');
   const html = `<!doctype html>
 <html>
   <body style="font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; color: #1a1a1a; line-height: 1.5;">
     <p><strong>Daily email digest, ${esc(date)}</strong></p>
 ${rows.map(([h, v]) => `    <p><strong>${esc(h)}:</strong> ${esc(v)}</p>`).join('\n')}
-    <p style="font-size: 13px; color: #555;">This is an internal alert for Taxscan Push administrators. Readers never receive it.</p>
+    <p style="font-size: 13px; color: #555;">This is an internal alert for Taxscan Reach administrators. Readers never receive it.</p>
   </body>
 </html>`;
   return { subject, html, text };

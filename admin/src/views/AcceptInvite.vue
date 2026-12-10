@@ -75,7 +75,7 @@ async function onSubmit() {
 
       <div v-else>
         <p class="muted">
-          You're joining <strong>Taxscan Push</strong> as
+          You're joining <strong>Taxscan Reach</strong> as
           <strong>{{ invite?.role === 'ADMIN' ? 'an administrator' : 'a publisher' }}</strong
           ><span v-if="invite"> ({{ invite.email }})</span>.<template v-if="!showSso">
             Choose a password to activate your account.</template

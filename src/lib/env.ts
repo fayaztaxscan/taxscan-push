@@ -1143,7 +1143,7 @@ export const env = {
     // instead of sending mail. See src/lib/email.ts.
     apiKey: process.env.ELASTICEMAIL_API_KEY ?? '',
     from: process.env.EMAIL_FROM ?? '',
-    fromName: process.env.EMAIL_FROM_NAME ?? 'Taxscan Push',
+    fromName: process.env.EMAIL_FROM_NAME ?? 'Taxscan Reach',
   },
   invite: {
     ttlHours: intEnv('INVITE_TTL_HOURS', 72),
