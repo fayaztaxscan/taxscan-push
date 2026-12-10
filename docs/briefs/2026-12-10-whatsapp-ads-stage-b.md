@@ -170,3 +170,28 @@ mark) stays. Guide: ads are scheduled in Compose; "Post to" chooses the WhatsApp
 30. Ad report per promo push: posts + clicks by list and day; CSV; 403 for non-seniors.
 31. Ads tab + ad endpoints gone (404); Stage A tables untouched (assert migration has no DROP).
 32. Full suite.
+
+## Follow-up 5 (owner, 10 Dec): "Schedule again" for a Compose push — Everywhere or WhatsApp lists only
+> Owner: "one post that we scheduled using compose, user might want to post that again after few hours or next day. Can we make
+> that easy to duplicate and schedule again?" → both options ("Yes"). Prod: the GSTR-9 course promo was hand-recomposed ~5× in a week.
+
+Same branch, in commit 2 (it uses Follow-up 4's Post-to WhatsApp ticks). UI → ui-developer.
+- **Button "Schedule again"** on every Compose-made push (`createdByUserId` set) in **Campaigns** (sent ones) and the **Send queue**
+  (scheduled ones). Opens a small dialog: **Everywhere** | **WhatsApp lists only**, and a time from quick picks **In 3 hours**,
+  **This evening 18:00**, **Tomorrow 09:00**, **Tomorrow 13:00**, or a custom IST date-time (not in the past, ≤ 14 days; reuse
+  the repost quick-pick helper; hide picks that are already past).
+- **Everywhere** → opens **Compose pre-filled** from that push (`/compose?from=<campaignId>`; server `GET /api/campaigns/:id/compose-copy`
+  returns title, body, url, icon, audience/topics, socialSkip ticks, and the picture if its `SocialImage` file still exists; never
+  breaking/force; a fresh `clientRequestId`) with "Schedule for later" set to the chosen time. The sender reviews and presses
+  Schedule as usual — nothing is created until then; all Compose checks (allowlist, night rule, duplicate_send) apply unchanged.
+  ADMIN + PUBLISHER (same as Compose).
+- **WhatsApp lists only** → no new push notification, no social pages. Pick lists (every active device + WhatsApp Premium Group,
+  all ticked by default) + time → creates a **repost request for that promo** (extend `WhatsAppRepostRequest`/`Target` to carry a
+  campaignId promo and the Premium list as a target; branch migration not in prod, reshape freely). From its time it is offered
+  on each chosen list's **ad card** first ("Again: <title> — asked by <name>"), with the list's tracked `/go/` link (same code as
+  the original: clicks add up per campaign+list), until that list marks it. Seniors only (same as repost requests); the requester
+  sees done/not yet per list and can cancel, as for article reposts.
+- Acceptance 33: Everywhere pre-fills every field incl. ticks and picture-if-present, sets the time, sends nothing until Schedule;
+  a second Schedule with the same text is a NEW send (fresh clientRequestId). 34: WhatsApp-only creates no Campaign and no push;
+  appears on the chosen lists' ad cards only from its time; marking on ABD leaves Blue open; non-senior 403. 35: buttons absent on
+  pacer/RSS pushes; screenshots desktop + 360 px.
