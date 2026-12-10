@@ -1,0 +1,71 @@
+# Brief: WhatsApp Devices Stage B — tracked ad links, advertiser report, week calendar
+
+- **Date / name:** 2026-12-10-whatsapp-ads-stage-b  →  branch `build/whatsapp-ads-stage-b`, base `origin/develop`
+- **Standing rules:** `docs/briefs/BUILD-SESSION.md` (read first). UI items go to the `ui-developer` agent.
+- **Parent brief:** `docs/briefs/2026-12-10-whatsapp-devices.md` — Revision 1 **R2 (week calendar)** and **R4**, acceptance tests
+  **14** and **15**. Those sections are the spec; this brief adds only what Stage A taught us.
+
+## Goal
+Every ad posted from a WhatsApp device carries a tracked short link; seniors see posts and clicks per ad, device and day, can
+download a CSV and a summary image for the advertiser, and see a week calendar of which ad runs where.
+
+## Why (owner, 10 Dec 2026)
+> "Between each article posting the device managers ensure to post an ad, which is where our revenue opportunity is lying."
+> Owner: "yes, start stage B" (after Stage A went live 12:15 IST, switched on 13:23 IST).
+
+## Scope
+**In:**
+1. Tables (additive): `WhatsAppAdLink` (adId, deviceId, code unique, createdAt; one per ad+device, created lazily the first time
+   a bundle for that ad+device is built) and `WhatsAppAdClick` (adId, deviceId, day `@db.Date` IST, clicks int; unique
+   adId+deviceId+day; upsert increment). No IP, no user agent, no referrer stored.
+2. Public `GET /go/:code` (mounted at the app root, NOT under `/api`; works with the flag on only, else 404):
+   - code format check first (`^[A-Za-z0-9]{8,16}$`, else 404); unknown code → 404; ad deleted → 404;
+   - crawler / link-preview user agents are redirected but NOT counted (at least `WhatsApp/`, `facebookexternalhit`,
+     `Facebot`, `TelegramBot`, `Twitterbot`, `LinkedInBot`, `Slackbot`, `Googlebot`, `bingbot`, generic `bot|crawler|spider|preview`);
+   - otherwise increment today's IST counter, then **302** to the ad's saved `url`; when that URL's host is a Taxscan host
+     (`ALLOWED_PUSH_HOSTS`), add `utm_source=taxscan-whatsapp&utm_medium=whatsapp&utm_campaign=whatsapp-<slug>&utm_content=ad-<adId short>`
+     via the shared `withSocialUtm`; other hosts unchanged. An ad with no `url` → 404;
+   - `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex`;
+   - rate limit per client IP via the existing `requestClientIp` (never `req.ip`; Railway two-hop XFF) — e.g. 120/min → 429;
+   - never redirects to anything but the stored URL (no query passthrough → no open redirect).
+3. Bundle text (Stage A's "Copy/Share article + ad"): the ad line now carries `https://push.taxscan.in/go/<code>` for that ad+device
+   instead of the tagged destination (only when the ad has a `url`). Use `APP_BASE_URL` for the origin. The `/go/` link must
+   pass whatever allowlist check the bundle text runs.
+4. Ad save validation (if not already in Stage A): `url` https only, no `user:pass@`, ≤ 2,000 chars.
+5. **Ad report** (seniors only, a new tab **Ad report** in WhatsApp Devices): pick an ad (default: live or most recent) and a range
+   (last 7 / 30 days / custom ≤ 400 days, IST); shows posts (from `WhatsAppAdPost`) and clicks (from `WhatsAppAdClick`) by device
+   and by day, totals, clicks per post; **Download CSV** (`date,device,posts,clicks`, IST dates, one row per day×device + a total
+   row) and a **share card image** in the house `ShareCard` style (ad title + advertiser, range, total posts, total clicks, top
+   devices) — fixed width, built from the screen's own numbers.
+   API: `GET /api/whatsapp-devices/ads/:id/report?from&to` + `…/report.csv`.
+6. **Week calendar** (seniors, on the Ads tab): rows = active devices, columns = 7 IST days (prev/next week), blocks = ads live on
+   that device that day (respect start/end, allDevices, target devices, Paused/Ended; windows shown as a small time label).
+   Click a block → that ad's edit form. Phones: a per-day list instead of the grid.
+7. Guide: short sections for tracked links, Ad report, calendar; version bump.
+
+**Out:** per-reader tracking of any kind; click attribution to articles; Reports → WhatsApp changes (that tab is CMS views);
+the chart-colour nit; changes to Stage A behaviour beyond the bundle link.
+
+## Acceptance tests
+Parent tests 14 and 15, plus:
+17. Bundle text for an ad with a url contains `/go/<code>` (stable per ad+device: building it twice gives the same code; a
+    different device gets a different code); an ad without a url keeps its text-only line.
+18. `/go/` with the flag off → 404; code with bad characters → 404 without a DB query (assert).
+19. Click counting writes only (adId, deviceId, day, clicks) — assert the stored row shape — and two clicks the same IST day make
+    clicks=2; a click at 23:59 IST and 00:01 IST land on different days.
+20. Calendar: an ad Paused or outside its dates is absent; allDevices ad shows on a device added later.
+21. CSV: header, IST dates, totals row; a non-senior PUBLISHER gets 403 on report + CSV; bearer ok.
+22. tsc, lint, new + touched area tests, **full suite** (schema + a public route).
+
+## Constraints
+- Flag: rides `WHATSAPP_DEVICES_ENABLED` (already ON in prod) — so `/go/` goes live on deploy. No new flag.
+- Migrations: additive only. Full suite: yes.
+- Public route: list it in the REPORT as the one new unauthenticated door, with its rate limit and what it stores.
+- No personal data stored or logged for clicks (no IP, UA, referrer in DB or logs).
+
+## Context the builder needs
+- Stage A code: `src/services/whatsapp/deviceAds.ts` (rotation, bundles), `devices.ts`, `src/routes/whatsappDevices.ts`
+  (`gate('senior')`), `admin/src/components/WaDeviceAds.vue`, `WaDevicePost.vue`.
+- `requestClientIp` (src/lib) for the limiter key; existing public routes (`/social-images/:file`, `/api/track`) for patterns.
+- Cloudflare proxies push.taxscan.in: `no-store` keeps the 302 from being cached.
+- House share-card style: `admin/src/components/ShareCard.vue`; IST helpers used by Reports → Audience.
