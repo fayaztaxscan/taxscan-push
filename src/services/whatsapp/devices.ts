@@ -3,12 +3,16 @@ import { env } from '../../lib/env';
 import { isAllowedPushUrl } from '../../lib/urlAllowlist';
 import { prisma } from '../../lib/prisma';
 import { pageLinkOf, pageUtmContent, storeLinkOf, storeUtmContent } from '../social/allPushes';
-import { adBlockText, adBelongsToDevice, adForDevice, deviceAdView } from './deviceAds';
+import { whatsappDeviceSkipKey } from '../social/pages';
 import { articleContentOf, cleanHeadline } from './postText';
-import { getQueue, istDay, istDayBounds, istTime, type QueueOpts } from './queue';
+import { pushKindOf } from './pushText';
+import { DEVICE_WINDOW_HOURS, isPromoKind, listPushRows, skippedOn } from './pushRows';
+import { istDay, istDayBounds, istTime, type QueueOpts } from './queue';
+import { buildPromoCard, promoDestination, promoImageUrls, promoText, skipKeyOf, type ListRef, type PromoRowLite } from './promos';
+import { lastAgainPostedOf, openAgainCounts, openAgainOf } from './promoAgain';
 import { withWhatsAppDeviceUtm } from './utm';
 import type {
-  Bundle, BundleItemRef, DeviceList, DeviceRepostRow, DeviceRow, DeviceSummary, ManageResult, MeResult, Person, PlanOverview, RowStatus,
+  BundleItemRef, DeviceList, DeviceRepostRow, DeviceRow, DeviceSummary, ManageResult, MeResult, NextArticles, Person, PlanOverview, RowStatus,
 } from './deviceTypes';
 
 /**
@@ -19,11 +23,12 @@ import type {
  *    pages, a push unticked for WhatsApp on Compose is absent), newest first, each with a ready post tagged for THIS device.
  *  - Marks are per device: ABD posting an article never ticks it for Blue.
  *  - Who may do what is decided here and in the routes, never only by hiding buttons: ADMIN (and the bearer) everything; a member opens and marks
- *    their own devices only; a senior (ADMIN or ticked) also runs ads, plan notes and repost requests.
+ *    their own devices only; a senior (ADMIN or ticked) also runs plan notes, repost requests and the Ad report.
+ *  - ADS are scheduled Compose pushes (Follow-up 4): a course / product / page push is a PROMO, listed as an "Ad" row and offered on the ad card; the
+ *    Compose "Post to" tick `whatsapp_device:<slug>` decides whether a push is on this device's list at all.
  */
 
-export const DEVICE_WINDOW_HOURS = 48;
-export const AD_UNDO_MINUTES = 10;
+export { DEVICE_WINDOW_HOURS, listPushRows } from './pushRows';
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
@@ -78,6 +83,10 @@ export async function getManage(): Promise<ManageResult> {
 
 export type DeviceMutation = { ok: true; device: DeviceSummary } | { ok: false; status: 400 | 404 | 409; error: string; message: string };
 
+/** A new device posts an ad after every 2 articles unless a senior says otherwise (existing devices keep what they have). 1–4 allowed. */
+export const DEFAULT_ARTICLES_PER_AD = 2;
+export const MAX_ARTICLES_PER_AD = 4;
+
 export async function createDevice(input: { name: string; slug: string; articlesPerAd?: number }): Promise<DeviceMutation> {
   const name = input.name.trim();
   if (!name || name.length > 40) return { ok: false, status: 400, error: 'invalid_name', message: 'Give the device a name of up to 40 characters.' };
@@ -88,7 +97,7 @@ export async function createDevice(input: { name: string; slug: string; articles
     return { ok: false, status: 409, error: 'name_taken', message: 'A device with that name already exists.' };
   }
   try {
-    const d = await prisma.whatsAppDevice.create({ data: { name, slug: input.slug, articlesPerAd: input.articlesPerAd ?? 1 } });
+    const d = await prisma.whatsAppDevice.create({ data: { name, slug: input.slug, articlesPerAd: input.articlesPerAd ?? DEFAULT_ARTICLES_PER_AD } });
     return { ok: true, device: summary(d) };
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
@@ -175,37 +184,6 @@ export function buildDevicePostText(c: { title: string; url: string }, slug: str
   return `*${headline}*\n\n${link}`;
 }
 
-// --- The 48-hour list --------------------------------------------------------------------------------------------------------------------
-
-type PushRow = { key: string; campaignId: string; pushedAt: Date; headline: string; category: string | null; kind?: DeviceRow['kind']; url: string };
-
-/**
- * Every push of the last 48 hours, newest first: the channel queue's rows for the IST days the window touches (`getQueue`, so the same rules),
- * minus the pushes whose sender unticked WhatsApp on Compose (those never list on a device), plus each row's URL (the queue row carries the
- * channel's own post text, which is tagged for the channel, not for a device).
- */
-export async function listPushRows(portal: string, now: Date, opts: QueueOpts = {}): Promise<PushRow[]> {
-  const since = new Date(now.getTime() - DEVICE_WINDOW_HOURS * HOUR_MS);
-  const days: string[] = [];
-  for (let t = istDayBounds(istDay(since)).start.getTime(); t <= now.getTime(); t += DAY_MS) days.push(istDay(new Date(t)));
-  const seen = new Map<string, { key: string; campaignId: string; pushedAt: Date; headline: string; category: string | null; kind?: DeviceRow['kind'] }>();
-  for (const day of days) {
-    const q = await getQueue(portal, day, opts);
-    for (const r of q.rows) {
-      if (r.skipReason) continue;
-      const at = new Date(r.pushedAt);
-      if (at < since || at > now || seen.has(r.articleKey)) continue;
-      seen.set(r.articleKey, { key: r.articleKey, campaignId: r.campaignId, pushedAt: at, headline: r.headline, category: r.category, ...(r.kind ? { kind: r.kind } : {}) });
-    }
-  }
-  if (seen.size === 0) return [];
-  const camps = await prisma.campaign.findMany({ where: { id: { in: [...seen.values()].map((r) => r.campaignId) } }, select: { id: true, url: true } });
-  const urlOf = new Map(camps.map((c) => [c.id, c.url]));
-  return [...seen.values()]
-    .flatMap((r) => (urlOf.has(r.campaignId) ? [{ ...r, url: urlOf.get(r.campaignId)! }] : []))
-    .sort((a, b) => b.pushedAt.getTime() - a.pushedAt.getTime() || (a.campaignId < b.campaignId ? 1 : -1));
-}
-
 const personOf = (u: { id: string; email: string } | null | undefined): Person | null => (u ? { id: u.id, email: u.email } : null);
 
 // --- Today's numbers + the red mark --------------------------------------------------------------------------------------------------------
@@ -214,37 +192,71 @@ export type DayStat = { articlesPosted: number; adsPosted: number; gap: number }
 
 export const redMarkOf = (gap: number): { gap: number; message: string } | null => (gap > 0 ? { gap, message: `${gap} article${gap === 1 ? '' : 's'} posted without an ad` } : null);
 
-/** Posted articles (rows + reposts) and ad posts today (IST) per device, and the gap: articles beyond `ads × articlesPerAd`. */
-export async function dayStats(devices: Array<{ id: string; articlesPerAd: number }>, now: Date): Promise<Map<string, DayStat>> {
-  const out = new Map<string, DayStat>();
-  if (devices.length === 0) return out;
-  const ids = devices.map((d) => d.id);
+/** "Copy next 2": always two (or the one that is left). */
+export const NEXT_COUNT = 2;
+
+export type MarkTimes = { articles: Date[]; ads: Date[] };
+
+/**
+ * Today's (IST) POSTED marks per device, split into ARTICLES and ADS. An ad is a mark on a promo push (a course, product or page push scheduled in
+ * Compose, Follow-up 4); a repost a senior asked for counts as an article. Reads the marks and the pushes' URLs only.
+ */
+export async function markTimes(deviceIds: string[], now: Date): Promise<Map<string, MarkTimes>> {
+  const out = new Map<string, MarkTimes>(deviceIds.map((id) => [id, { articles: [], ads: [] }]));
+  if (deviceIds.length === 0) return out;
   const { start, end } = istDayBounds(istDay(now));
-  const [rows, reposts, ads] = await Promise.all([
-    prisma.whatsAppDevicePost.groupBy({ by: ['deviceId'], where: { deviceId: { in: ids }, status: 'POSTED', actedAt: { gte: start, lt: end } }, _count: { _all: true } }),
-    prisma.whatsAppRepostTarget.groupBy({ by: ['deviceId'], where: { deviceId: { in: ids }, status: 'POSTED', actedAt: { gte: start, lt: end } }, _count: { _all: true } }),
-    prisma.whatsAppAdPost.groupBy({ by: ['deviceId'], where: { deviceId: { in: ids }, postedAt: { gte: start, lt: end } }, _count: { _all: true } }),
+  const acted = { gte: start, lt: end };
+  const [rows, reposts] = await Promise.all([
+    prisma.whatsAppDevicePost.findMany({ where: { deviceId: { in: deviceIds }, status: 'POSTED', actedAt: acted }, select: { deviceId: true, campaignId: true, actedAt: true } }),
+    prisma.whatsAppRepostTarget.findMany({ where: { deviceId: { in: deviceIds }, status: 'POSTED', actedAt: acted }, select: { deviceId: true, actedAt: true, request: { select: { campaignId: true } } } }),
   ]);
-  const r = new Map(rows.map((x) => [x.deviceId, x._count._all]));
-  const p = new Map(reposts.map((x) => [x.deviceId, x._count._all]));
-  const a = new Map(ads.map((x) => [x.deviceId, x._count._all]));
-  for (const d of devices) {
-    const articlesPosted = (r.get(d.id) ?? 0) + (p.get(d.id) ?? 0);
-    const adsPosted = a.get(d.id) ?? 0;
-    out.set(d.id, { articlesPosted, adsPosted, gap: Math.max(0, articlesPosted - adsPosted * d.articlesPerAd) });
-  }
+  const camps = rows.length ? await prisma.campaign.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.campaignId))] } }, select: { id: true, url: true } }) : [];
+  const promo = new Set(camps.filter((c) => isPromoKind(pushKindOf(c.url))).map((c) => c.id));
+  for (const r of rows) (promo.has(r.campaignId) ? out.get(r.deviceId)!.ads : out.get(r.deviceId)!.articles).push(r.actedAt);
+  // a repost of an ARTICLE counts as an article; "Schedule again" of a promo (Follow-up 5) counts as an ad
+  for (const r of reposts) if (r.actedAt) (r.request.campaignId ? out.get(r.deviceId)?.ads : out.get(r.deviceId)?.articles)?.push(r.actedAt);
   return out;
 }
 
+/** Articles marked since the last ad mark today; with no ad mark today, all of today's. */
+export const articlesSinceLastAd = (t: MarkTimes): number => {
+  const last = t.ads.reduce<number>((m, d) => Math.max(m, d.getTime()), 0);
+  return t.articles.filter((d) => d.getTime() > last).length;
+};
+
+/**
+ * Posted articles and ad posts today (IST) per device, and the red-mark gap. Articles and the ad are posted SEPARATELY, so an ad is "due" after `articlesPerAd`
+ * articles and only MISSED when more articles go out while it is still due: the gap is the articles beyond `(ads + 1) × articlesPerAd` — one ad's worth of grace.
+ */
+export const statOf = (t: MarkTimes, articlesPerAd: number): DayStat => ({
+  articlesPosted: t.articles.length,
+  adsPosted: t.ads.length,
+  gap: Math.max(0, t.articles.length - (t.ads.length + 1) * articlesPerAd),
+});
+
+export async function dayStats(devices: Array<{ id: string; articlesPerAd: number }>, now: Date): Promise<Map<string, DayStat>> {
+  const times = await markTimes(devices.map((d) => d.id), now);
+  return new Map(devices.map((d) => [d.id, statOf(times.get(d.id)!, d.articlesPerAd)]));
+}
+
 // --- The list for one device -------------------------------------------------------------------------------------------------------------
+
+const listRefOf = (d: { id: string; slug: string }): ListRef => ({ kind: 'device', id: d.id, slug: d.slug });
+
+/** The pushes this device lists: every push of 48 h minus the ones whose sender unticked THIS device on Compose ("Post to" → `whatsapp_device:<slug>`). */
+async function visibleRows(portal: string, slug: string, now: Date, opts: QueueOpts) {
+  const key = whatsappDeviceSkipKey(slug);
+  return (await listPushRows(portal, now, opts)).filter((r) => !skippedOn(r, key));
+}
 
 /** The device's list, or null when the device does not exist or is switched off (a deactivated device disappears; its history stays). */
 export async function getDeviceList(portal: string, deviceId: string, actor: Actor, now: Date, opts: QueueOpts = {}): Promise<DeviceList | null> {
   const device = await prisma.whatsAppDevice.findUnique({ where: { id: deviceId } });
   if (!device || !device.active) return null;
+  const ref = listRefOf(device);
   const day = istDay(now);
   const [pushRows, plan] = await Promise.all([
-    listPushRows(portal, now, opts),
+    visibleRows(portal, device.slug, now, opts),
     prisma.whatsAppDevicePlan.findUnique({ where: { deviceId_day: { deviceId, day } } }),
   ]);
   const marks = pushRows.length
@@ -253,34 +265,37 @@ export async function getDeviceList(portal: string, deviceId: string, actor: Act
   const markOf = new Map(marks.map((m) => [m.articleKey, m]));
   const rows: DeviceRow[] = [];
   for (const r of pushRows) {
-    const text = buildDevicePostText({ title: r.headline, url: r.url }, device.slug);
+    const ad = isPromoKind(r.kind);
+    // an article's post is the device-tagged link; a promo's is its title + THIS device's tracked /go/ link (made the first time it is listed)
+    const text = ad ? await promoText({ id: r.campaignId, title: r.headline, url: r.url }, ref) : buildDevicePostText({ title: r.headline, url: r.url }, device.slug);
     if (!text) continue;
     const m = markOf.get(r.key);
     rows.push({
       key: r.key, campaignId: r.campaignId, pushedAt: r.pushedAt.toISOString(), pushedTime: istTime(r.pushedAt), headline: r.headline, category: r.category,
-      ...(r.kind ? { kind: r.kind } : {}), status: m ? m.status : 'TODO', actedBy: personOf(m?.actedBy), actedAt: m ? m.actedAt.toISOString() : null, text,
+      ...(r.kind ? { kind: r.kind } : {}), status: m ? m.status : 'TODO', actedBy: personOf(m?.actedBy), actedAt: m ? m.actedAt.toISOString() : null, text, ad,
     });
   }
   const reposts = await dueReposts(device, now);
-  const todoRows = rows.filter((r) => r.status === 'TODO');
+  const todoRows = rows.filter((r) => r.status === 'TODO' && !r.ad); // "Copy next 2" is articles only
   const openReposts = reposts.filter((r) => r.status === 'TODO');
 
-  const handOut = Math.max(1, Math.min(2, device.articlesPerAd));
   const items: Array<{ ref: BundleItemRef; text: string }> = [
     ...openReposts.map((r) => ({ ref: { type: 'repost', targetId: r.targetId } as BundleItemRef, text: r.text })),
     ...todoRows.map((r) => ({ ref: { type: 'article', key: r.key } as BundleItemRef, text: r.text })),
-  ].slice(0, handOut);
-  const { ad } = await adForDevice(deviceId, now);
-  const bundle: Bundle | null = items.length
-    ? {
-        items: items.map((i) => i.ref),
-        text: [...items.map((i) => i.text), ...(ad ? [adBlockText(ad, device.slug)] : [])].join('\n\n'),
-        ad: ad ? await deviceAdView(ad) : null,
-        warning: ad ? null : `No ad scheduled for ${device.name} now — tell a senior`,
-      }
-    : null;
+  ].slice(0, NEXT_COUNT);
+  const next: NextArticles | null = items.length ? { items: items.map((i) => i.ref), text: items.map((i) => i.text).join('\n\n') } : null;
 
-  const stat = (await dayStats([device], now)).get(deviceId)!;
+  const times = (await markTimes([deviceId], now)).get(deviceId)!;
+  const promos: PromoRowLite[] = rows
+    .filter((r) => r.ad)
+    .map((r) => ({ key: r.key, campaignId: r.campaignId, headline: r.headline, kind: r.kind as 'course' | 'product' | 'page', pushedAt: r.pushedAt, pushedTime: r.pushedTime, status: r.status, text: r.text, actedAt: r.actedAt }));
+  const again = await openAgainOf(ref, now);
+  const adCard = buildPromoCard({
+    promos, images: await promoImageUrls([...promos.map((p) => p.campaignId), ...(again ? [again.campaignId] : [])]), articlesPerAd: device.articlesPerAd,
+    articlesSinceAd: articlesSinceLastAd(times), again, lastAgain: await lastAgainPostedOf(ref, now),
+  });
+
+  const stat = statOf(times, device.articlesPerAd);
   const n = (s: RowStatus) => rows.filter((r) => r.status === s).length;
   return {
     device: summary(device),
@@ -289,7 +304,8 @@ export async function getDeviceList(portal: string, deviceId: string, actor: Act
     reposts,
     rows,
     counts: { todo: n('TODO'), posted: n('POSTED'), skipped: n('SKIPPED'), all: rows.length, repostsTodo: openReposts.length },
-    bundle,
+    next,
+    adCard,
     today: stat,
     redMark: redMarkOf(stat.gap),
     senior: actor.senior,
@@ -300,7 +316,7 @@ export async function getDeviceList(portal: string, deviceId: string, actor: Act
 async function dueReposts(device: { id: string; slug: string }, now: Date): Promise<DeviceRepostRow[]> {
   const since = new Date(now.getTime() - DEVICE_WINDOW_HOURS * HOUR_MS);
   const targets = await prisma.whatsAppRepostTarget.findMany({
-    where: { deviceId: device.id, request: { postFrom: { lte: now }, cancelledAt: null }, OR: [{ status: null }, { request: { postFrom: { gte: since } } }] },
+    where: { deviceId: device.id, request: { postFrom: { lte: now }, cancelledAt: null, campaignId: null }, OR: [{ status: null }, { request: { postFrom: { gte: since } } }] },
     include: { request: { include: { requestedBy: { select: { id: true, email: true } } } }, actedBy: { select: { id: true, email: true } } },
     orderBy: [{ request: { postFrom: 'asc' } }, { id: 'asc' }],
   });
@@ -321,9 +337,9 @@ export type MarkOutcome = { ok: true; status: RowStatus } | { ok: false; reason:
 
 /** Posted / Skipped / undo (TODO deletes the mark) for ONE row of this device's current list. Another device's mark is never touched. */
 export async function markDeviceRow(portal: string, deviceId: string, key: string, status: RowStatus, actor: Actor, now: Date, opts: QueueOpts = {}): Promise<MarkOutcome> {
-  const device = await prisma.whatsAppDevice.findUnique({ where: { id: deviceId }, select: { id: true, active: true } });
+  const device = await prisma.whatsAppDevice.findUnique({ where: { id: deviceId }, select: { id: true, active: true, slug: true } });
   if (!device || !device.active) return { ok: false, reason: 'not_found' };
-  const hit = (await listPushRows(portal, now, opts)).find((r) => r.key === key);
+  const hit = (await visibleRows(portal, device.slug, now, opts)).find((r) => r.key === key);
   if (!hit) return { ok: false, reason: 'not_found' };
   await writeRowMark(deviceId, hit.key, hit.campaignId, status, actor.id, now);
   return { ok: true, status };
@@ -352,31 +368,34 @@ export async function markRepost(deviceId: string, targetId: string, status: Row
   return { ok: true, status };
 }
 
-export type BundleOutcome =
-  | { ok: true; adPostId: string | null }
-  | { ok: false; reason: 'not_found' | 'bad_ad' | 'bad_items' };
+export type NextOutcome = { ok: true } | { ok: false; reason: 'not_found' | 'bad_items' };
 
 /**
- * "Mark bundle posted": the article(s) (list rows and/or due repost targets) become Posted, and the ad it carried is recorded as ONE ad post, in one
- * transaction (nothing is half-marked). The items must be in this device's current list; the ad must belong to this device (an ad that stopped being
- * live between the copy and the tap is still recorded: it WAS posted).
+ * "Mark both posted" (and its undo): the one or two items of the articles card (list rows and/or due repost targets) become Posted — or return to To do —
+ * in ONE transaction, so both change or neither does. The items must be in this device's current list / due now. Another device's marks are never touched.
+ * (Follow-up 2: this replaces the combined article + ad mark; the ad is marked on its own, `markAd`.)
  */
-export async function markBundle(portal: string, deviceId: string, items: BundleItemRef[], adId: string | null, actor: Actor, now: Date, opts: QueueOpts = {}): Promise<BundleOutcome> {
-  const device = await prisma.whatsAppDevice.findUnique({ where: { id: deviceId }, select: { id: true, active: true } });
+export async function markNext(portal: string, deviceId: string, items: BundleItemRef[], status: 'POSTED' | 'TODO', actor: Actor, now: Date, opts: QueueOpts = {}): Promise<NextOutcome> {
+  const device = await prisma.whatsAppDevice.findUnique({ where: { id: deviceId }, select: { id: true, active: true, slug: true } });
   if (!device || !device.active) return { ok: false, reason: 'not_found' };
-  if (items.length < 1 || items.length > 2) return { ok: false, reason: 'bad_items' };
-  if (adId && !(await adBelongsToDevice(adId, deviceId))) return { ok: false, reason: 'bad_ad' };
+  if (items.length < 1 || items.length > NEXT_COUNT) return { ok: false, reason: 'bad_items' };
   const articleKeys = items.flatMap((i) => (i.type === 'article' ? [i.key] : []));
   const targetIds = items.flatMap((i) => (i.type === 'repost' ? [i.targetId] : []));
-  const rows = articleKeys.length ? await listPushRows(portal, now, opts) : [];
+  if (new Set(articleKeys).size !== articleKeys.length || new Set(targetIds).size !== targetIds.length) return { ok: false, reason: 'bad_items' };
+  const rows = articleKeys.length ? await visibleRows(portal, device.slug, now, opts) : [];
   const byKey = new Map(rows.map((r) => [r.key, r]));
-  if (articleKeys.some((k) => !byKey.has(k))) return { ok: false, reason: 'bad_items' };
+  // articles only: a promo (an ad) is marked on its own, never as part of "Mark both posted"
+  if (articleKeys.some((k) => !byKey.has(k) || isPromoKind(byKey.get(k)!.kind))) return { ok: false, reason: 'bad_items' };
   const valid = targetIds.length
-    ? await prisma.whatsAppRepostTarget.count({ where: { id: { in: targetIds }, deviceId, request: { postFrom: { lte: now }, cancelledAt: null } } })
+    ? await prisma.whatsAppRepostTarget.count({ where: { id: { in: targetIds }, deviceId, request: { postFrom: { lte: now }, cancelledAt: null, campaignId: null } } })
     : 0;
   if (valid !== targetIds.length) return { ok: false, reason: 'bad_items' };
-  let adPostId: string | null = null;
   await prisma.$transaction(async (tx) => {
+    if (status === 'TODO') {
+      await tx.whatsAppDevicePost.deleteMany({ where: { deviceId, articleKey: { in: articleKeys } } });
+      if (targetIds.length) await tx.whatsAppRepostTarget.updateMany({ where: { id: { in: targetIds }, deviceId }, data: { status: null, actedByUserId: null, actedAt: null } });
+      return;
+    }
     for (const k of articleKeys) {
       const hit = byKey.get(k)!;
       await tx.whatsAppDevicePost.upsert({
@@ -385,26 +404,8 @@ export async function markBundle(portal: string, deviceId: string, items: Bundle
         update: { campaignId: hit.campaignId, status: 'POSTED', actedByUserId: actor.id, actedAt: now },
       });
     }
-    if (targetIds.length) await tx.whatsAppRepostTarget.updateMany({ where: { id: { in: targetIds } }, data: { status: 'POSTED', actedByUserId: actor.id, actedAt: now } });
-    if (adId) adPostId = (await tx.whatsAppAdPost.create({ data: { adId, deviceId, actedByUserId: actor.id, postedAt: now }, select: { id: true } })).id;
+    if (targetIds.length) await tx.whatsAppRepostTarget.updateMany({ where: { id: { in: targetIds }, deviceId }, data: { status: 'POSTED', actedByUserId: actor.id, actedAt: now } });
   });
-  return { ok: true, adPostId };
-}
-
-/** Undo of a bundle: the ad post goes only within 10 minutes (`too_late` otherwise, nothing changes); the items return to To do. */
-export async function undoBundle(deviceId: string, items: BundleItemRef[], adPostId: string | null, now: Date): Promise<{ ok: true } | { ok: false; reason: 'too_late' | 'not_found' }> {
-  if (adPostId) {
-    const post = await prisma.whatsAppAdPost.findFirst({ where: { id: adPostId, deviceId }, select: { id: true, postedAt: true } });
-    if (!post) return { ok: false, reason: 'not_found' };
-    if (now.getTime() - post.postedAt.getTime() > AD_UNDO_MINUTES * 60 * 1000) return { ok: false, reason: 'too_late' };
-  }
-  const articleKeys = items.flatMap((i) => (i.type === 'article' ? [i.key] : []));
-  const targetIds = items.flatMap((i) => (i.type === 'repost' ? [i.targetId] : []));
-  await prisma.$transaction([
-    ...(adPostId ? [prisma.whatsAppAdPost.deleteMany({ where: { id: adPostId, deviceId } })] : []),
-    prisma.whatsAppDevicePost.deleteMany({ where: { deviceId, articleKey: { in: articleKeys } } }),
-    prisma.whatsAppRepostTarget.updateMany({ where: { id: { in: targetIds }, deviceId }, data: { status: null, actedByUserId: null, actedAt: null } }),
-  ]);
   return { ok: true };
 }
 
@@ -437,21 +438,30 @@ export async function setPlan(deviceId: string, day: string, note: string, copyT
   return { ok: true, devices: targets.length };
 }
 
-/** The seniors' strip: every active device with its note for `day`, today's numbers, the red mark and whether an ad is live on it now. */
-export async function getPlanOverview(day: string, now: Date): Promise<PlanOverview> {
+/** The seniors' strip: every active device with its note for `day`, today's numbers, the red mark and how many promo pushes (ads) are waiting on it. */
+export async function getPlanOverview(portal: string, day: string, now: Date, opts: QueueOpts = {}): Promise<PlanOverview> {
   const devices = await prisma.whatsAppDevice.findMany({ where: { active: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] });
-  const [plans, stats] = await Promise.all([
+  const [plans, stats, pushRows] = await Promise.all([
     prisma.whatsAppDevicePlan.findMany({ where: { day, deviceId: { in: devices.map((d) => d.id) } } }),
     dayStats(devices, now),
+    listPushRows(portal, now, opts),
   ]);
+  const promoRows = pushRows.filter((r) => isPromoKind(r.kind));
+  const marked = promoRows.length
+    ? await prisma.whatsAppDevicePost.findMany({ where: { deviceId: { in: devices.map((d) => d.id) }, articleKey: { in: promoRows.map((r) => r.key) } }, select: { deviceId: true, articleKey: true } })
+    : [];
+  const done = new Set(marked.map((m) => `${m.deviceId}|${m.articleKey}`));
   const noteOf = new Map(plans.map((p) => [p.deviceId, p.note]));
+  const againOpen = await openAgainCounts(devices.map((d) => d.id), now);
   const out: PlanOverview['devices'] = [];
   for (const d of devices) {
     const st = stats.get(d.id)!;
-    const { liveCount } = await adForDevice(d.id, now);
+    const ref = listRefOf(d);
+    const adsWaiting =
+      promoRows.filter((r) => !skippedOn(r, skipKeyOf(ref)) && !done.has(`${d.id}|${r.key}`) && promoDestination(r.url, ref) !== null).length + (againOpen.get(d.id) ?? 0);
     out.push({
-      device: summary(d), note: noteOf.get(d.id) ?? null, today: st, redMark: redMarkOf(st.gap), liveAds: liveCount,
-      warning: liveCount === 0 ? `No ad scheduled for ${d.name} now — tell a senior` : null,
+      device: summary(d), note: noteOf.get(d.id) ?? null, today: st, redMark: redMarkOf(st.gap), adsWaiting,
+      warning: adsWaiting === 0 ? `No ad waiting for ${d.name} — schedule one in Compose (Post to)` : null,
     });
   }
   return { day, devices: out };

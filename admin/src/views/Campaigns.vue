@@ -7,6 +7,7 @@ import { telegramErrorText } from '../composables/telegramErrors';
 import { PAGE_PAUSED } from '../composables/socialPages';
 import { THRESHOLDS, bandTooltip, classify, pct } from '../composables/thresholds';
 import CampaignDetail from '../components/CampaignDetail.vue';
+import ScheduleAgainDialog from '../components/ScheduleAgainDialog.vue';
 
 type CampaignCreator = {
   id: string;
@@ -64,6 +65,9 @@ const error = ref<string | null>(null);
 const showOnlyMine = ref(false);
 
 const detailCampaignId = ref<string | null>(null);
+
+// "Schedule again": only a push somebody made (Compose, or Push now by hand) can be repeated; the pacer's and the feed's pushes have no sender.
+const againFor = ref<{ id: string; title: string } | null>(null);
 
 // Click a column header to sort by it; click again to flip direction. Default
 // is Pushed (most recent sends first) so recent activity leads. Captured gives
@@ -453,6 +457,13 @@ onMounted(load);
                 :title="hasTelegram ? 'The picture used on the LinkedIn, Facebook and Telegram posts' : 'The picture used on the LinkedIn and Facebook posts'"
                 @click.stop
               >Download picture</a>
+              <button
+                v-if="c.createdByUserId"
+                type="button"
+                class="again-link"
+                :aria-label="'Schedule again: ' + c.title"
+                @click.stop="againFor = { id: c.id, title: c.title }"
+              >Schedule again</button>
             </td>
             <td data-label="Source">
               <template v-if="c.createdBy">
@@ -514,6 +525,7 @@ onMounted(load);
       </table>
     </div>
 
+    <ScheduleAgainDialog v-if="againFor" :campaign="againFor" @close="againFor = null" />
     <CampaignDetail
       v-if="detailCampaignId"
       :campaign-id="detailCampaignId"
@@ -559,6 +571,25 @@ onMounted(load);
   font-weight: 500;
   color: var(--primary);
 }
+.again-link {
+  display: block;
+  width: fit-content;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--primary);
+  cursor: pointer;
+  text-decoration: underline;
+}
+.again-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
 .ch-marks {
   display: inline-flex;
   flex-wrap: nowrap;
@@ -594,6 +625,11 @@ onMounted(load);
   .pic-link {
     padding: 10px 0;
     font-size: 13px;
+  }
+  .again-link {
+    padding: 10px 0;
+    font-size: 13px;
+    min-height: 44px;
   }
   .ch-mark {
     min-height: 44px;

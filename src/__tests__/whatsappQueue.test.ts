@@ -234,3 +234,49 @@ describe('6. roles and the flag', () => {
     });
   });
 });
+
+describe('24. "Copy next 2" on the channel queue (brief 2026-12-10-whatsapp-ads-stage-b, Follow-up 3)', () => {
+  const DAY = '2026-10-31'; // its own day, so the other describes' marks never touch it
+  const keyOf = (rows: Array<{ campaignId: string; articleKey: string }>, id: string) => rows.find((r) => r.campaignId === id)!.articleKey;
+  beforeAll(async () => {
+    await seed('n-skip', { id: 100040, at: ist(9, 0, -2), extra: { socialSkip: ['whatsapp'] } }); // the sender unticked WhatsApp on Compose: first in order, never picked
+    await seed('n1', { id: 100041, at: ist(10, 0, -2) });
+    await seed('n2', { id: 100042, at: ist(11, 0, -2) });
+    await seed('n3', { id: 100043, at: ist(12, 0, -2) });
+  });
+  const mark = (id: string, status: string) => request(app()).post(`/api/whatsapp/queue/${id}`).set('Authorization', AUTH).send({ status });
+
+  it('is the FIRST two To do rows in push order (oldest first), their posts joined by one blank line; compose-skipped, Posted and Skipped rows are never picked', async () => {
+    const res = await get(app(), `?date=${DAY}`);
+    expect(res.status).toBe(200);
+    const rows = res.body.rows as Array<{ campaignId: string; articleKey: string; status: string; text: string; headline: string; skipReason?: string }>;
+    expect(rows.map((r) => r.headline)).toEqual(['Story n-skip', 'Story n1', 'Story n2', 'Story n3']);
+    expect(rows[0]).toMatchObject({ status: 'SKIPPED', skipReason: 'compose_skip' });
+    expect(res.body.next2.keys).toEqual([rows[1].articleKey, rows[2].articleKey]);
+    expect(res.body.next2.text).toBe(`${rows[1].text}\n\n${rows[2].text}`);
+    expect(rows[1].text).toContain('utm_medium=whatsapp'); // the rows' own posts, unchanged
+    // Skipped: n1 goes; the next two are n2 and n3
+    expect((await mark(camps.n1, 'SKIPPED')).status).toBe(200);
+    const after = (await get(app(), `?date=${DAY}`)).body;
+    expect(after.next2.keys).toEqual([keyOf(after.rows, camps.n2), keyOf(after.rows, camps.n3)]);
+    // "Mark both posted" = the per-row mark for each: exactly those two change
+    expect((await mark(camps.n2, 'POSTED')).status).toBe(200);
+    const one = (await get(app(), `?date=${DAY}`)).body;
+    expect(one.next2.keys).toEqual([keyOf(one.rows, camps.n3)]); // one left → one
+    expect(one.next2.text).toBe(one.rows.find((r: { campaignId: string }) => r.campaignId === camps.n3).text);
+    expect((await mark(camps.n3, 'POSTED')).status).toBe(200);
+    const none = (await get(app(), `?date=${DAY}`)).body;
+    expect(none.next2).toBeNull(); // "Nothing left to post for this day"
+    expect(none.counts).toMatchObject({ todo: 0, posted: 2, skipped: 2 });
+    // undo of one brings it back as the next
+    expect((await mark(camps.n3, 'TODO')).status).toBe(200);
+    expect((await get(app(), `?date=${DAY}`)).body.next2.keys).toEqual([keyOf(none.rows, camps.n3)]);
+  });
+
+  it('a day with nothing on it has no next2 (null), and the field is part of every queue answer', async () => {
+    const res = await get(app(), '?date=2026-10-30');
+    expect(res.status).toBe(200);
+    expect(res.body.rows).toEqual([]);
+    expect(res.body).toHaveProperty('next2', null);
+  });
+});

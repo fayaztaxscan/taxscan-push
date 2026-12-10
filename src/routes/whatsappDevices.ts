@@ -5,11 +5,12 @@ import { recordAudit } from '../lib/audit';
 import { requestClientIp } from '../lib/clientIp';
 import { env } from '../lib/env';
 import { safeErrorLog } from '../lib/httpErrors';
-import { AdInputSchema, AdPatchSchema, listAds, createAd, setAdStatus, updateAd } from '../services/whatsapp/deviceAds';
 import {
-  PLAN_NOTE_MAX, actorFrom, canOpenDevice, createDevice, devicePortal, getDeviceList, getManage, getPlanOverview, markBundle, markDeviceRow, markRepost,
-  listDeviceSummaries, myDevices, planDayProblem, setMembers, setPlan, setSenior, undoBundle, updateDevice, type Actor,
+  PLAN_NOTE_MAX, actorFrom, canOpenDevice, createDevice, devicePortal, getDeviceList, getManage, getPlanOverview, markDeviceRow, markNext, markRepost, MAX_ARTICLES_PER_AD,
+  myDevices, planDayProblem, setMembers, setPlan, setSenior, updateDevice, type Actor,
 } from '../services/whatsapp/devices';
+import { AdReportRangeError, adReportCsv, adReportFileName, getAdReport, listPromos, resolveAdReportRange } from '../services/whatsapp/adReport';
+import { againOptions, createPromoAgain } from '../services/whatsapp/promoAgain';
 import { cancelRepost, createRepost, listReposts, quickPicks, searchArticles, REPOST_NOTE_MAX } from '../services/whatsapp/reposts';
 import { istDay } from '../services/whatsapp/queue';
 
@@ -17,7 +18,7 @@ import { istDay } from '../services/whatsapp/queue';
  * WhatsApp Devices (brief 2026-12-10-whatsapp-devices, Stage A). The routes and their response shapes are documented in
  * `services/whatsapp/deviceTypes.ts`. Behind WHATSAPP_DEVICES_ENABLED: off = 404 on every path, before any auth. ADMIN or PUBLISHER (or the
  * bearer, which counts as an administrator) can reach the router; WHO MAY DO WHAT is decided here on the server for every route:
- * ADMIN manages devices, people and the Senior tick; a senior (ADMIN or ticked) runs ads, plan notes and repost requests; a device's manager
+ * ADMIN manages devices, people and the Senior tick; a senior (ADMIN or ticked) runs plan notes, repost requests and the Ad report; a device's manager
  * (assigned) opens and marks only their own devices.
  */
 export type WhatsAppDevicesRouterOptions = {
@@ -26,6 +27,8 @@ export type WhatsAppDevicesRouterOptions = {
   portal?: () => string;
   /** Tests inject the all-pushes time; default `env.whatsapp.allPushesFrom`. */
   allPushesFrom?: () => Date | null;
+  /** Is the WhatsApp Premium Group list on (it is a target of "Schedule again")? Default `env.whatsapp.premiumEnabled`. */
+  premiumEnabled?: () => boolean;
 };
 
 const STAFF = requireBearerOrUser(['ADMIN', 'PUBLISHER']);
@@ -33,16 +36,22 @@ const STATUS = z.enum(['POSTED', 'SKIPPED', 'TODO']);
 const ITEM = z.union([z.object({ type: z.literal('article'), key: z.string().min(1).max(500) }).strict(), z.object({ type: z.literal('repost'), targetId: z.string().min(1).max(60) }).strict()]);
 const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
-const CreateSchema = z.object({ name: z.string().min(1).max(60), slug: z.string().min(1).max(60), articlesPerAd: z.number().int().min(1).max(2).optional() }).strict();
-const PatchSchema = z.object({ name: z.string().min(1).max(60).optional(), active: z.boolean().optional(), articlesPerAd: z.number().int().min(1).max(2).optional() }).strict();
+const CreateSchema = z.object({ name: z.string().min(1).max(60), slug: z.string().min(1).max(60), articlesPerAd: z.number().int().min(1).max(MAX_ARTICLES_PER_AD).optional() }).strict();
+const PatchSchema = z.object({ name: z.string().min(1).max(60).optional(), active: z.boolean().optional(), articlesPerAd: z.number().int().min(1).max(MAX_ARTICLES_PER_AD).optional() }).strict();
 const MembersSchema = z.object({ userIds: z.array(z.string().min(1)).max(100) }).strict();
 const SeniorSchema = z.object({ senior: z.boolean() }).strict();
 const PlanSchema = z.object({ day: DAY.optional(), note: z.string().max(PLAN_NOTE_MAX), copyToAll: z.boolean().optional() }).strict();
 const MarkSchema = z.object({ key: z.string().min(1).max(500), status: STATUS }).strict();
 const RepostMarkSchema = z.object({ targetId: z.string().min(1).max(60), status: STATUS }).strict();
-const BundleSchema = z.object({ items: z.array(ITEM).min(1).max(2), adId: z.string().min(1).max(60).nullish() }).strict();
-const UndoSchema = z.object({ items: z.array(ITEM).min(1).max(2), adPostId: z.string().min(1).max(60).nullish() }).strict();
-const AdStatusSchema = z.object({ status: z.enum(['DRAFT', 'SCHEDULED', 'PAUSED', 'ENDED']) }).strict();
+const MarkNextSchema = z.object({ items: z.array(ITEM).min(1).max(2), status: z.enum(['POSTED', 'TODO']) }).strict();
+const PromoAgainSchema = z
+  .object({
+    deviceIds: z.union([z.literal('all'), z.array(z.string().min(1)).max(50)]),
+    premium: z.boolean().optional(),
+    postFrom: z.string().datetime({ offset: true }),
+    note: z.string().max(REPOST_NOTE_MAX).optional(),
+  })
+  .strict();
 const RepostSchema = z
   .object({
     campaignId: z.string().min(1).max(60).optional(),
@@ -60,6 +69,7 @@ export function createWhatsAppDevicesRouter(o: WhatsAppDevicesRouterOptions = {}
   const nowOf = o.clock ?? (() => new Date());
   const portalOf = o.portal ?? devicePortal;
   const rule = () => (o.allPushesFrom ? { allPushesFrom: o.allPushesFrom() } : {});
+  const premiumOn = o.premiumEnabled ?? (() => env.whatsapp.premiumEnabled);
 
   router.use((_req, res, next) => (enabled() ? next() : void res.status(404).json({ error: 'not_found' })));
 
@@ -121,42 +131,64 @@ export function createWhatsAppDevicesRouter(o: WhatsAppDevicesRouterOptions = {}
     const now = nowOf();
     const day = typeof req.query.day === 'string' && req.query.day !== '' ? req.query.day : istDay(now);
     if (!DAY.safeParse(day).success || planDayProblem(day, now)) return res.status(400).json({ error: 'invalid_day', message: 'A plan can be read for today or tomorrow.' });
-    return res.json(await getPlanOverview(day, now));
+    return res.json(await getPlanOverview(portalOf(), day, now, rule()));
   }, 'plan'));
 
-  // --- Ads (seniors) ----------------------------------------------------------------------------------------------------------------------
-  router.get('/ads', ...gate('senior', async (_req, res) => {
+  // --- Ads = scheduled Compose pushes (Follow-up 4): the picker and the advertiser report (seniors) -----------------------------------------------
+  const rangeOf = (req: Request) => ({
+    from: typeof req.query.from === 'string' ? req.query.from : req.query.from === undefined ? undefined : '',
+    to: typeof req.query.to === 'string' ? req.query.to : req.query.to === undefined ? undefined : '',
+  });
+
+  router.get('/promos', ...gate('senior', async (req, res) => {
+    try {
+      return res.json(await listPromos(portalOf(), resolveAdReportRange(rangeOf(req), nowOf())));
+    } catch (e) {
+      if (e instanceof AdReportRangeError) return res.status(400).json({ error: 'bad_range', message: e.message });
+      throw e;
+    }
+  }, 'promos'));
+
+  router.get('/promos/:campaignId/report', ...gate('senior', async (req, res) => {
     const now = nowOf();
-    const [ads, devices] = await Promise.all([listAds(now), listDeviceSummaries()]);
-    return res.json({ ads, devices, pictureEnabled: env.social.pictureEnabled });
-  }, 'ads'));
+    try {
+      const report = await getAdReport(String(req.params.campaignId), resolveAdReportRange(rangeOf(req), now), now);
+      return report ? res.json(report) : res.status(404).json({ error: 'not_found' });
+    } catch (e) {
+      if (e instanceof AdReportRangeError) return res.status(400).json({ error: 'bad_range', message: e.message });
+      throw e;
+    }
+  }, 'ad report'));
 
-  router.post('/ads', ...gate('senior', async (req, res, actor) => {
-    const p = AdInputSchema.safeParse(req.body);
+  router.get('/promos/:campaignId/report.csv', ...gate('senior', async (req, res) => {
+    const now = nowOf();
+    try {
+      const report = await getAdReport(String(req.params.campaignId), resolveAdReportRange(rangeOf(req), now), now);
+      if (!report) return res.status(404).json({ error: 'not_found' });
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${adReportFileName(report.promo.campaignId, report.from, report.to)}"`);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.send(adReportCsv(report));
+    } catch (e) {
+      if (e instanceof AdReportRangeError) return res.status(400).json({ error: 'bad_range', message: e.message });
+      throw e;
+    }
+  }, 'ad report csv'));
+
+  // --- "Schedule again" → WhatsApp lists only (seniors; Follow-up 5) ------------------------------------------------------------------------------
+  router.get('/promos/:campaignId/again-options', ...gate('senior', async (req, res) => {
+    const r = await againOptions(String(req.params.campaignId), premiumOn());
+    return r ? res.json(r) : res.status(404).json({ error: 'not_found' });
+  }, 'again options'));
+
+  router.post('/promos/:campaignId/again', ...gate('senior', async (req, res, actor) => {
+    const p = PromoAgainSchema.safeParse(req.body);
     if (!p.success) return invalid(res);
-    const r = await createAd(p.data, actor.id, nowOf());
+    const r = await createPromoAgain(String(req.params.campaignId), p.data, premiumOn(), actor, nowOf());
     if (!r.ok) return res.status(r.status).json({ error: r.error, message: r.message });
-    await audit(req, 'WHATSAPP_AD_CREATED', r.ad.id, { title: r.ad.title, advertiser: r.ad.advertiser, deviceCount: r.ad.allDevices ? 'all' : r.ad.deviceIds.length });
-    return res.status(201).json({ ad: r.ad });
-  }, 'ad create'));
-
-  router.patch('/ads/:id', ...gate('senior', async (req, res) => {
-    const p = AdPatchSchema.safeParse(req.body);
-    if (!p.success || Object.keys(p.data).length === 0) return invalid(res);
-    const r = await updateAd(String(req.params.id), p.data, nowOf());
-    if (!r.ok) return res.status(r.status).json({ error: r.error, message: r.message });
-    await audit(req, 'WHATSAPP_AD_UPDATED', r.ad.id, { title: r.ad.title, changed: r.changed ?? [] });
-    return res.json({ ad: r.ad });
-  }, 'ad update'));
-
-  router.post('/ads/:id/status', ...gate('senior', async (req, res) => {
-    const p = AdStatusSchema.safeParse(req.body);
-    if (!p.success) return invalid(res);
-    const r = await setAdStatus(String(req.params.id), p.data.status, nowOf());
-    if (!r.ok) return res.status(r.status).json({ error: r.error, message: r.message });
-    await audit(req, 'WHATSAPP_AD_STATUS_CHANGED', r.ad.id, { title: r.ad.title, from: r.from ?? null, to: p.data.status });
-    return res.json({ ad: r.ad });
-  }, 'ad status'));
+    await audit(req, 'WHATSAPP_REPOST_REQUESTED', r.request.id, { promo: true, lists: r.lists, premium: r.request.targets.some((t) => t.premium), postFrom: r.request.postFrom });
+    return res.status(201).json({ request: r.request });
+  }, 'promo again'));
 
   // --- Repost requests (seniors) ----------------------------------------------------------------------------------------------------------
   router.get('/reposts/quick-picks', ...gate('senior', async (_req, res) => res.json({ picks: quickPicks(nowOf()) }), 'quick picks'));
@@ -238,23 +270,13 @@ export function createWhatsAppDevicesRouter(o: WhatsAppDevicesRouterOptions = {}
     return r.ok ? res.json({ ok: true, status: r.status }) : res.status(404).json({ error: 'not_found' });
   }, 'repost mark'));
 
-  router.post('/:id/bundle', ...deviceGate(async (req, res, actor, id) => {
-    const p = BundleSchema.safeParse(req.body);
+  router.post('/:id/mark-next', ...deviceGate(async (req, res, actor, id) => {
+    const p = MarkNextSchema.safeParse(req.body);
     if (!p.success) return invalid(res);
-    const r = await markBundle(portalOf(), id, p.data.items, p.data.adId ?? null, actor, nowOf(), rule());
-    if (r.ok) return res.json({ ok: true, adPostId: r.adPostId });
-    return res.status(r.reason === 'not_found' ? 404 : 409).json({ error: r.reason, message: r.reason === 'bad_ad' ? 'That ad is not on this device.' : r.reason === 'bad_items' ? 'The list has changed. Refresh and try again.' : undefined });
-  }, 'bundle'));
-
-  router.post('/:id/bundle/undo', ...deviceGate(async (req, res, _actor, id) => {
-    const p = UndoSchema.safeParse(req.body);
-    if (!p.success) return invalid(res);
-    const r = await undoBundle(id, p.data.items, p.data.adPostId ?? null, nowOf());
+    const r = await markNext(portalOf(), id, p.data.items, p.data.status, actor, nowOf(), rule());
     if (r.ok) return res.json({ ok: true });
-    return r.reason === 'too_late'
-      ? res.status(409).json({ error: 'too_late', message: 'It is more than 10 minutes since this was marked, so the ad post can no longer be undone.' })
-      : res.status(404).json({ error: 'not_found' });
-  }, 'bundle undo'));
+    return res.status(r.reason === 'not_found' ? 404 : 409).json({ error: r.reason, message: r.reason === 'bad_items' ? 'The list has changed. Refresh and try again.' : undefined });
+  }, 'mark next'));
 
   return router;
 }

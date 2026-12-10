@@ -5,6 +5,7 @@ import { env } from '../lib/env';
 import { safeErrorLog } from '../lib/httpErrors';
 import { dayProblem, getQueue, istDay, markArticle } from '../services/whatsapp/queue';
 import { getPremiumList, markPremium } from '../services/whatsapp/premium';
+import { markPremiumAgain } from '../services/whatsapp/promoAgain';
 
 /**
  * WhatsApp channel queue (brief 2026-11-02-whatsapp-channel-queue). Nothing posts to WhatsApp by itself: this lists the
@@ -17,8 +18,9 @@ import { getPremiumList, markPremium } from '../services/whatsapp/premium';
  * WhatsApp "Premium group" list (brief 2026-12-03-whatsapp-premium-group): every taxscan.in article captured in the last 48 hours, with a
  * ready post and team-shared Posted / Skipped marks. Same STAFF gate, but its OWN flag, WHATSAPP_PREMIUM_ENABLED (off = 404 on both):
  *
- *   GET  /api/whatsapp/premium                 {rows, next2, counts}
+ *   GET  /api/whatsapp/premium                 {rows, next2, counts, adCard}  (rows also carry the pushed promos, `ad: true`; next2 = articles only)
  *   POST /api/whatsapp/premium/:articleKey     {status: 'POSTED' | 'SKIPPED' | 'TODO'}; the key is URL-encoded (a current article's key is its URL)
+ *   POST /api/whatsapp/premium/reposts/:targetId  {status}  the Premium Group's part of a senior's "Schedule again" of a promo (brief 2026-12-10-whatsapp-ads-stage-b, Follow-up 5)
  *
  * `articleKey` is the row the editor saw, sent for a row of the all-pushes rule (WHATSAPP_ALL_PUSHES_FROM): the mark is stored for that
  * push alone. Without it a campaign at or after the time is marked under its own push key, and anything older as before.
@@ -84,9 +86,22 @@ export function createWhatsAppRouter(o: WhatsAppRouterOptions = {}): Router {
 
   router.get('/premium', STAFF, async (_req, res) => {
     try {
-      return res.json(await getPremiumList(portalOf(), nowOf()));
+      return res.json(await getPremiumList(portalOf(), nowOf(), rule()));
     } catch (err) {
       console.error('[whatsapp] premium list failed', safeErrorLog(err));
+      return res.status(500).json({ error: 'internal_error' });
+    }
+  });
+
+  router.post('/premium/reposts/:targetId', STAFF, async (req, res) => {
+    const parsed = PremiumMarkSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'invalid_request' });
+    try {
+      const r = await markPremiumAgain(String(req.params.targetId), parsed.data.status, req.user?.id ?? null, nowOf());
+      if (!r.ok) return res.status(404).json({ error: 'not_found' });
+      return res.json({ ok: true, status: r.status });
+    } catch (err) {
+      console.error('[whatsapp] premium again mark failed', safeErrorLog(err));
       return res.status(500).json({ error: 'internal_error' });
     }
   });
@@ -95,7 +110,7 @@ export function createWhatsAppRouter(o: WhatsAppRouterOptions = {}): Router {
     const parsed = PremiumMarkSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'invalid_request' });
     try {
-      const r = await markPremium(portalOf(), String(req.params.articleKey), parsed.data.status, req.user?.id ?? null, nowOf());
+      const r = await markPremium(portalOf(), String(req.params.articleKey), parsed.data.status, req.user?.id ?? null, nowOf(), rule());
       if (!r.ok) return res.status(404).json({ error: 'not_found' });
       return res.json({ ok: true, status: r.status });
     } catch (err) {
