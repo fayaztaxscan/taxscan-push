@@ -88,3 +88,39 @@ Each one must PASS in the REPORT.
 - `sweeper.ts` claims with SCHEDULED → DRAFT; the pacer uses SCHEDULED with `scheduledAt` null plus `claimedAt`.
 - `EXPIRED` already means archived or dead link, so don't reuse it for a cancel.
 - After release, planning has the two active shop ads moved to shopscan.in. Taking `shop.taxscan.in` off the live setting is a later step.
+
+---
+
+## Follow-up 1 (owner yes, 2026-12-23): check that the page exists on Compose sends
+Replaces the last "Out" line above ("Checking that a link opens before sending").
+
+**Why:** all four doubled-link pushes opened a 404, and `HEAD` on such a link answers 404 (checked live 23 Dec, on taxscan.in, academy and
+shopscan.in). The pacer and both Push now doors already run this check; Compose and the sweeper don't.
+
+**In:**
+1. **When someone presses Send or Schedule** (`POST /api/send`, immediate AND future): run the existing `isUrlDeadDefault`, behind the
+   existing `LINK_CHECK_ENABLED` (on in production) and the existing `opts.linkCheck` / `opts.isUrlDead` test hooks. Dead → **410 `dead_link`**,
+   "This page was not found, so nothing was sent. Check the link and try again."
+   - Order: validation, then the `duplicate_send` check, then this check, then create / dispatch. A refusal creates no campaign and does not
+     use up the `clientRequestId`: correcting the link and pressing again works.
+   - Compose keeps everything the sender typed, picture included, and shows the message by the link box.
+   - `/api/send/test-device` is not checked.
+2. **Just before a scheduled push goes out** (`sweeper.ts`): after the atomic claim, before `executeCampaign`. Dead → status `EXPIRED`, nothing
+   sent, no social / WhatsApp rows, one audit row (`CAMPAIGN_DISPATCH_FAILED`, reason `dead_link`), counted separately in the tick log line.
+   - One email to the person who scheduled it (the internal ElasticEmail channel, as other staff alerts): title, link, planned time, "It was
+     not sent because the page was not found." A failed email never affects the sweep. No sender on the row → log only.
+   - Campaign details show "Not sent: the page was not found" for such a push, to publishers too (they can't read the audit log), so the
+     reason must reach `CampaignDetail.vue` without the audit list. If that needs a column, put it in this brief's one migration.
+3. **Fail-open everywhere:** only 404 / 410 stops a push. A timeout, network error, 5xx, 403 or a check that throws → it goes out as normal.
+   Breaking and Force are checked too: they skip limits, not a missing page.
+4. One shared helper for "is this page gone" rather than a fourth copy of the pacer's block. Pacer, Queue, Review and digest behaviour must not
+   change.
+5. Admin guide: one line on this.
+
+**Extra acceptance tests:**
+11. `/api/send` immediate, Breaking, Force and scheduled with a dead link → 410, no campaign row, nothing sent; the same `clientRequestId` with a good link → sent.
+12. Check times out / 500 / 403 / throws → sent as normal, on both Compose and the sweeper.
+13. Sweeper with a dead link → EXPIRED, 0 pushes, no social or WhatsApp rows, one audit row, one email to the creator; the other due pushes in the same tick still go.
+    Email failure → same result, no crash. The next tick sends no second email.
+14. `LINK_CHECK_ENABLED` off → today's behaviour on both.
+15. Existing pacer / Queue / Review link-check tests pass unchanged.
