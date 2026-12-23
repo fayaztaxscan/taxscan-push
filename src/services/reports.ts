@@ -382,7 +382,7 @@ const RECAPTURE_LOOKBACK_DAYS = 90;
  * they don't belong in the report. Exclude them by host. URL-less or
  * unparseable rows are kept (they aren't academy/shop and counted before).
  */
-const NON_ARTICLE_HOSTS = /(^|\.)(?:academy|shop)\.taxscan\.in$/i;
+const NON_ARTICLE_HOSTS = /(^|\.)(?:(?:academy|shop)\.taxscan\.in|shopscan\.in)$/i;
 export function isArticleUrl(url?: string | null): boolean {
   const u = (url ?? '').trim();
   if (!u) return true;

@@ -162,7 +162,7 @@ export async function pollOnce(deps: PollDeps = {}): Promise<PollResult> {
     if (duplicateGuard && fresh.length > 0) {
       const since = new Date(Date.now() - duplicateWindowHours * 60 * 60 * 1000);
       const rows = await prisma.campaign.findMany({
-        where: { portal, createdAt: { gte: since } },
+        where: { portal, createdAt: { gte: since }, status: { not: 'CANCELLED' } }, // a cancelled push never went out
         select: { title: true },
       });
       for (const r of rows) recentTitles.add(normalizeTitle(r.title));

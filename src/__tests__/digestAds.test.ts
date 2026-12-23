@@ -1361,3 +1361,33 @@ describe('QA verification of 36503cb: the pending variant', () => {
     expect(t.sender.count('schedule')).toBe(2);
   });
 });
+
+describe('the moved shop (brief 2026-12-23-shopscan-links)', () => {
+  const MOVED = 'The shop has moved. Use shopscan.in instead of shop.taxscan.in.';
+  const OLD = 'https://shop.taxscan.in/products/e-book';
+
+  it('refuses a new ad and a changed link on shop.taxscan.in; an existing one saves unchanged', async () => {
+    const portal = newPortal();
+    const app = appFor(portal);
+    const post = (o: Record<string, unknown>) => request(app).post('/api/digest/ads').set('Cookie', adminCookie).send(validBody(o));
+    const refused = await post({ linkUrl: OLD });
+    expect(refused.status).toBe(400);
+    expect(refused.body.issues[0].message).toBe(MOVED);
+    const made = await post({ linkUrl: 'https://shopscan.in/products/e-book' });
+    expect(made.status).toBe(201);
+    // the two live shop ads: put the old link in the row, as it was saved before the move
+    await prisma.digestAd.update({ where: { id: made.body.id }, data: { linkUrl: OLD } });
+    const put = (o: Record<string, unknown>) => request(app).put(`/api/digest/ads/${made.body.id}`).set('Cookie', adminCookie).send(validBody(o));
+    expect((await put({ linkUrl: OLD, headline: 'New words' })).status).toBe(200);
+    const changed = await put({ linkUrl: 'https://shop.taxscan.in/products/other' });
+    expect([changed.status, changed.body.issues[0].message]).toEqual([400, MOVED]);
+    expect((await put({ linkUrl: 'https://shopscan.in/products/e-book' })).status).toBe(200);
+  });
+
+  it('an ad already on the old shop still renders in both digests', () => {
+    const old: RenderAd = { slot: 1, adId: 'x', kind: 'HOUSE', headline: 'h', body: null, ctaText: 'Go', linkUrl: OLD, altText: 'a', image: null };
+    for (const audience of ['FREE', 'PREMIUM'] as const) {
+      expect(renderDigest({ items: items(5), audience, runDate: RUN_DATE, cfg: cfg(), ads: [old, { ...old, adId: 'y', slot: 3 }] }).html).toContain('shop.taxscan.in/products/e-book');
+    }
+  });
+});

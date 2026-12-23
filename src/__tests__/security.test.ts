@@ -132,7 +132,7 @@ describe('security: push URL allowlist', () => {
 
   it.each([
     'https://academy.taxscan.in/course/live-webinar',
-    'https://shop.taxscan.in/products/gst-handbook',
+    'https://shopscan.in/products/gst-handbook',
   ])('accepts /api/send with an academy/shop url (%s)', async (url) => {
     const app = createApp({ rateLimit: { publicPerMin: 1000, loginPerMin: 1000 } });
     const res = await request(app)

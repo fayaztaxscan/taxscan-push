@@ -389,7 +389,7 @@ const adBody = (extra: Record<string, unknown> = {}) => ({
   headline: 'Headline',
   altText: 'Alt text',
   ctaText: 'Read more',
-  linkUrl: 'https://shop.taxscan.in/p/1',
+  linkUrl: 'https://shopscan.in/p/1',
   audience: 'ALL',
   slots: [],
   status: 'ACTIVE',

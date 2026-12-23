@@ -29,10 +29,11 @@ import {
 } from '../services/surfacesBackfill';
 import { lastReportEmailRun, sendScheduledReport } from '../services/reportScheduler';
 import { backupStatus } from '../services/backup';
-import { isUrlDeadDefault, pendingQueue } from '../services/pacer';
+import { pendingQueue } from '../services/pacer';
+import { isPageGone } from '../services/linkCheck';
 import { PENDING_REVIEW_WHERE } from '../services/reviewQueue';
 import { isQuietHours, nextAllowedAt } from '../lib/quietHours';
-import { isAllowedPushUrl } from '../lib/urlAllowlist';
+import { DOUBLED_LINK_MESSAGE, MOVED_SHOP_MESSAGE, isAllowedPushUrl, isDoubledUrl, isMovedShopUrl, toNewShopUrl } from '../lib/urlAllowlist';
 import { makePublicLimiter } from '../lib/rateLimit';
 import { recordAudit } from '../lib/audit';
 import { unknownSocialKeysWithWhatsApp } from '../services/social/pages';
@@ -123,7 +124,14 @@ const allowedHostsMessage =
   env.allowedPushHosts.length > 0
     ? `Click URL must link to one of these sites: ${env.allowedPushHosts.join(', ')}. Update ALLOWED_PUSH_HOSTS to add another.`
     : 'Invalid Click URL.';
-const pushUrlField = z.string().min(1).refine(isAllowedPushUrl, { message: allowedHostsMessage });
+// The doors for a NEW push (send, test push). One message per problem, the plain ones first.
+const pushUrlField = z
+  .string()
+  .min(1)
+  .superRefine((url, ctx) => {
+    const message = isDoubledUrl(url) ? DOUBLED_LINK_MESSAGE : isMovedShopUrl(url) ? MOVED_SHOP_MESSAGE : isAllowedPushUrl(url) ? null : allowedHostsMessage;
+    if (message) ctx.addIssue({ code: 'custom', message });
+  });
 
 const SendSchema = z.object({
   portal: z.string().min(1),
@@ -174,7 +182,9 @@ const TestDeviceSchema = z.object({
 });
 
 function badRequest(res: Response, err: z.ZodError) {
-  return res.status(400).json({ error: 'invalid_request', issues: err.issues });
+  // a link problem also goes in `message`, so the screen shows the sentence on its own
+  const link = err.issues.find((i) => i.path[0] === 'url' && i.code === 'custom');
+  return res.status(400).json({ error: 'invalid_request', ...(link ? { message: link.message } : {}), issues: err.issues });
 }
 
 export function createApiRouter(
@@ -202,10 +212,7 @@ export function createApiRouter(
   // Link check, as the pacer does: a deleted article is archived (EXPIRED)
   // instead of pushed to everyone. Fail-open — only a 404/410 counts.
   async function archiveIfDead(campaign: { id: string; url: string }): Promise<boolean> {
-    if (!(opts.linkCheck ?? env.linkCheck.enabled)) return false;
-    const isDead = opts.isUrlDead ?? ((u: string) => isUrlDeadDefault(u, env.linkCheck.timeoutMs));
-    const dead = await isDead(campaign.url).catch(() => false);
-    if (!dead) return false;
+    if (!(await isPageGone(campaign.url, opts))) return false;
     await prisma.campaign.update({ where: { id: campaign.id }, data: { status: 'EXPIRED' } });
     // eslint-disable-next-line no-console
     console.warn('[push-now] article gone from the site — archived, not sent', campaign);
@@ -419,6 +426,12 @@ export function createApiRouter(
           select: { id: true },
         });
         if (seen) return duplicateSend();
+      }
+
+      // A page that answers 404 / 410 is not sent (now or later). Refused BEFORE anything is created, so the one-time id is not used
+      // up: correct the link and press again.
+      if (await isPageGone(input.url, opts)) {
+        return res.status(410).json({ error: 'dead_link', message: 'This page was not found, so nothing was sent. Check the link and try again.' });
       }
 
       const run = async () => {
@@ -728,6 +741,27 @@ export function createApiRouter(
     }
   });
 
+  // Cancel a scheduled push (brief 2026-12-23-shopscan-links). One atomic write, so it cannot cross the sweeper's claim: exactly one of
+  // the two changes the row. A pacer / Queue claim is also SCHEDULED but has no `scheduledAt`, and is never cancelled here.
+  router.post('/campaigns/:id/cancel', requireBearerOrUser(), async (req, res, next) => {
+    try {
+      const id = String(req.params.id);
+      const done = await prisma.campaign.updateMany({ where: { id, status: 'SCHEDULED', scheduledAt: { not: null } }, data: { status: 'CANCELLED' } });
+      if (done.count === 0) return res.status(409).json({ error: 'not_cancellable', message: 'This push has already started or was sent.' });
+      await recordAudit({
+        userId: req.user?.id ?? null,
+        action: 'CAMPAIGN_CANCELLED',
+        resourceType: 'campaign',
+        resourceId: id,
+        metadata: { campaignId: id },
+        ipAddress: requestClientIp(req),
+      });
+      return res.json({ ok: true, id });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   // "Schedule again → Everywhere" (brief 2026-12-10-whatsapp-ads-stage-b, Follow-up 5): what Compose needs to open PRE-FILLED from a push that was made in Compose.
   // Read-only: nothing is created and nothing is sent until the sender presses Schedule on Compose, where every check (allowlist, night rule, duplicate_send) runs
   // as usual. Never carries breaking / force (a repeat is never an urgent send), and the page ticks are limited to the pages that are still in use.
@@ -748,7 +782,7 @@ export function createApiRouter(
         campaignId: c.id,
         title: c.title,
         body: c.body,
-        url: c.url,
+        url: toNewShopUrl(c.url),
         icon: c.icon,
         target: t.success ? t.data : { type: 'all' },
         socialSkip: c.socialSkip.filter((k) => !bad.has(k)),

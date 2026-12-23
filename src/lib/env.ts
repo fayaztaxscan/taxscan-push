@@ -48,7 +48,7 @@ const parsedConcurrency = Number(process.env.SEND_CONCURRENCY);
 
 const allowedPushHosts = (
   process.env.ALLOWED_PUSH_HOSTS ??
-  'taxscan.in,www.taxscan.in,academy.taxscan.in,shop.taxscan.in'
+  'taxscan.in,www.taxscan.in,academy.taxscan.in,shop.taxscan.in,shopscan.in,www.shopscan.in'
 )
   .split(',')
   .map((h) => h.trim().toLowerCase())

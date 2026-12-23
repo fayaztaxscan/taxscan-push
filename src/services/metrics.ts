@@ -61,6 +61,10 @@ export type CampaignChannelDetails = {
 };
 
 export type CampaignStat = {
+  /** Only from listCampaigns (the campaign details): the stored link, without our UTMs. */
+  url?: string;
+  /** 'dead_link' on a scheduled push that was not sent because its page was gone. */
+  notSentReason?: string;
   id: string;
   title: string;
   status: string;
@@ -128,6 +132,8 @@ const campaignSelect = {
   title: true,
   url: true,
   status: true,
+  // why a push was not sent ('dead_link'), for the campaign details
+  notSentReason: true,
   createdAt: true,
   scheduledAt: true,
   createdByUserId: true,
@@ -572,7 +578,9 @@ export async function listCampaigns(
     return {
       id: c.id,
       title: c.title,
+      url: c.url,
       status: c.status,
+      ...(c.notSentReason ? { notSentReason: c.notSentReason } : {}),
       sent,
       clicked,
       failed,
