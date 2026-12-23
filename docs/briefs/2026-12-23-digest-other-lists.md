@@ -129,3 +129,25 @@ Each one must PASS in the REPORT.
   webhook event for a `TS-DIGEST-LISTS-…` campaign still writes the suppression.
 - `Income Tax | book Purchased`-style names contain odd characters: names go to the API exactly as `/v1/lists/search` returned them.
 - `src/services/digest/lookup.ts` (`digest:lookup`) should also find the day's list campaigns, for the after-restore check.
+
+---
+
+## Follow-up 1 (owner, 2026-12-23): help text for finding a list among 100+
+> "Can we also help with text on how to filter from 100 of lists in the admin?"
+
+The feature is live (PR #138, flag on). Branch `build/digest-other-lists-help`, base `origin/develop`. **Text only**: no change to the search, routes, schema or flags.
+
+**In** (`admin/src/components/OtherListsCard.vue`, the "Add a list from Mailercloud" part):
+1. Under the label, before the search box, always visible:
+   "Mailercloud has more than 100 lists. Type part of the list's name and press Search. Capital letters don't matter. For example, *academy* finds every list with
+   "academy" in its name. Leave the box empty to see the first 20 in A–Z order."
+2. Below it: "Choose only lists where people signed up with us or bought from us. The number beside each list is everyone on it, including people who can't be mailed."
+3. Placeholder: `Part of the name, e.g. academy`.
+4. No match: "No Mailercloud list has "<query>" in its name. Try one word, or a shorter part of it."
+5. More than 20 found: "Showing 20 of <n>. Type more of the name to narrow it."
+6. Tie the help to the input with `aria-describedby`.
+7. The same help in short in the admin guide's "Send to other lists" section, version bump.
+
+**Acceptance:** the texts show as written at desktop and 390 px in a real browser; the empty, no-match and more-than-20 cases each checked; the example is true (a search for
+"academy" is case-insensitive and matches anywhere in the name).
+**Full suite:** no. Run tsc, lint, `build:admin`, `listSendView` and the guide tests.

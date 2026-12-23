@@ -57,3 +57,12 @@ git worktree remove ../taxscan-push-worktrees/digest-other-lists
 dropdb taxscan_push_build_digest_other_lists; dropdb taxscan_push_build_digest_other_lists_shadow
 git branch -D build/digest-other-lists; git push origin --delete build/digest-other-lists
 ```
+
+## Follow-up 1: help text for finding a list
+- **Branch:** `build/digest-other-lists-help`, base `origin/develop` 03b2fb6. **Code commit:** 20832dd.
+- **Files:** `OtherListsCard.vue`, admin guide (v2.56). No routes, search, schema or flags.
+- **Items 1–7:** done as written. Acceptance **PASS**: real browser at 1280 and 390 px (fake Mailercloud); empty box (20 of 34 shown), no match, and `ACADEMY` / mid-name searches checked.
+- **Tests:** tsc clean, lint exit 0, `build:admin` built; `listSendView` + the test files that mention the guide: `Test Suites: 7 passed, 7 total`, `Tests: 158 passed, 158 total`. No full suite (brief).
+- **Additions:** on a phone the Search button now sits under the box, because the placeholder was cut to "e.g. academ". With an empty box and no lists at all the message is "Mailercloud has no lists."
+- **Note:** done by the build session itself (no subagent). The browser check ran the earlier harness with `npx tsx`, which npm downloaded into its cache.
+- **Clean-up:** `git worktree remove ../taxscan-push-worktrees/digest-other-lists-help`; `dropdb taxscan_push_build_digest_other_lists_help` (and `_shadow`); `git branch -D build/digest-other-lists-help`; `git push origin --delete build/digest-other-lists-help`.
