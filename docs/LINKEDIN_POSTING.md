@@ -42,7 +42,7 @@ between two go-live times is posted to the earlier page(s) only (a later repeat 
 ## Every push posts (brief 2026-11-04-academy-store-posts)
 Off by default. Everything above is **today's rule**: one post per taxscan.in article. From a time the owner sets **per page**, a page
 instead posts **every push, like the push notification itself**: taxscan.in articles, `academy.taxscan.in` courses and
-`shop.taxscan.in` products, **one post per push, repeats included** (the morning-backfill clone, a Compose copy, the same campaign row
+`shopscan.in` products (and past `shop.taxscan.in` ones), **one post per push, repeats included** (the morning-backfill clone, a Compose copy, the same campaign row
 sent again). Nobody filters duplicates; the platform may refuse an identical one (see "A repeat LinkedIn refuses").
 
 | Variable | Page |
@@ -65,7 +65,7 @@ pushes on for LINKEDIN_TAXSCAN_ALL_PUSHES_FROM (from <ISO time>)`. Each page's l
 - **What qualifies** (`isAllPushesCampaign()` in `src/services/social/allPushes.ts`, a NEW rule beside `isPublicArticleCampaign()`,
   which is unchanged because the WhatsApp queue relies on it): a SENT campaign of a mapped portal with `lastSentAt` set, not
   test-segment-only, on `ALLOWED_PUSH_HOSTS`, whose URL is a taxscan.in article, `https://academy.taxscan.in/course/<slug>` or
-  `https://shop.taxscan.in/products/<slug>`. Any OTHER page on a named allowed host (the home page, a section page, a collection,
+  `https://shopscan.in/products/<slug>` (also `www.shopscan.in`; the old `shop.taxscan.in` for past and scheduled pushes). Any OTHER page on a named allowed host (the home page, a section page, a collection,
   `/pricing`) qualifies **only under `SOCIAL_ANY_LINK_FROM`**, see "Other pages" below; an off-list host never does.
 - **One post per push.** The row key is `push:<campaignId>:<lastSentAt ms>` in `LinkedInPost.articleKey` (the same column and the same
   unique `(page, articleKey)`): a resend of the same campaign row has a new `lastSentAt`, so it posts again, while two overlapping ticks
@@ -133,7 +133,7 @@ A course or product has no CMS article, so the post is built from the push and t
   characters), falling back to the push title and body.
 - **Picture** (`src/services/social/storePage.ts`): the worker fetches the course / product page, reads **only the start of it**
   (256 KB, the stream is cancelled past that; `metaContent()` from the digest's `articleImage.ts`) with a 5 s limit, **no redirects**,
-  https only, hosts `academy.taxscan.in` / `shop.taxscan.in`. The page is fetched in its canonical form, the link without a query string
+  https only, hosts `academy.taxscan.in` / `shopscan.in` / the old `shop.taxscan.in` (a `www.shopscan.in` link is fetched on `shopscan.in`). The page is fetched in its canonical form, the link without a query string
   **with a trailing slash**, because WordPress answers the slash-less course URL with a 301. It prefers `og:image:secure_url`, then
   `og:image`, **https only** (Shopify serves `og:image` over http and the same file over https in `secure_url`); a relative value
   resolves against the page. The picture itself then goes through the existing `fetchCoverImage` (the two store hosts are now in its
@@ -398,7 +398,7 @@ governs everything (off = no worker for any page). The Taxscan page is never hel
 ### Other pages (brief 2026-11-07-social-every-link)
 Off by default. **`SOCIAL_ANY_LINK_FROM`** is ONE strict ISO time for all four channels (LinkedIn Taxscan, LinkedIn Academy, Facebook and the
 WhatsApp list; `parseAllPushesFrom()`; unset or invalid = off). From it on, a push to **any other page on a host named in
-`ALLOWED_PUSH_HOSTS`** (a shop collection such as `https://shop.taxscan.in/collections/all`, `/pricing`, `/subscription`, the home page, a
+`ALLOWED_PUSH_HOSTS`** (a shop collection such as `https://shopscan.in/collections/all`, `/pricing`, `/subscription`, the home page, a
 section page) is posted like a course or product. Until then such a push makes no row on any channel (as before: the owner asked on
 2026-11-07 why a push to `shop…/collections/all` reached no channel).
 - **What qualifies** (`pageLinkOf()` in `src/services/social/allPushes.ts`): a SENT campaign, not test-segment-only, whose URL is on a host

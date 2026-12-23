@@ -524,7 +524,7 @@ onMounted(load);
           <input id="ad-link" v-model="form.linkUrl" inputmode="url" placeholder="https://academy.taxscan.in/…" :aria-invalid="!!fieldErrors.linkUrl" />
           <p v-if="fieldErrors.linkUrl" class="f-err">{{ fieldErrors.linkUrl }}</p>
           <p v-else class="muted">
-            taxscan.in, academy.taxscan.in or shop.taxscan.in. Tracking (utm_…) is added in each email, ending
+            taxscan.in, academy.taxscan.in or shopscan.in. Tracking (utm_…) is added in each email, ending
             <code>utm_content=ad-…-slot1</code>.
           </p>
         </div>

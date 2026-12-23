@@ -63,7 +63,7 @@ export async function searchArticles(portal: string, q: string): Promise<Article
   const term = q.trim();
   if (term.length < MIN_Q) return [];
   const rows = await prisma.campaign.findMany({
-    where: { portal, title: { contains: term, mode: 'insensitive' }, url: { contains: 'taxscan.in/' } },
+    where: { portal, title: { contains: term, mode: 'insensitive' }, url: { contains: 'taxscan.in/' }, status: { not: 'CANCELLED' }, notSentReason: null },
     select: { id: true, title: true, url: true, target: true, createdAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: 200,

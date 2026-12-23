@@ -89,7 +89,8 @@ type Article = { key: string; campaignId: string; capturedAt: Date; headline: st
 async function listArticles(portal: string, now: Date): Promise<Article[]> {
   const since = new Date(now.getTime() - PREMIUM_WINDOW_HOURS * HOUR_MS);
   const captured = await prisma.campaign.findMany({
-    where: { portal, createdAt: { gte: since }, url: { startsWith: 'http' } },
+    // a cancelled push, or one not sent for a dead page, is not listed (an article's own capture row still is)
+    where: { portal, createdAt: { gte: since }, url: { startsWith: 'http' }, status: { not: 'CANCELLED' }, notSentReason: null },
     select: { id: true, title: true, url: true, target: true, categories: true, createdAt: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });

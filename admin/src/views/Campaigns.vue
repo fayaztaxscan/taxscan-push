@@ -530,6 +530,7 @@ onMounted(load);
       v-if="detailCampaignId"
       :campaign-id="detailCampaignId"
       @close="closeDetail"
+      @changed="load"
     />
   </main>
 </template>

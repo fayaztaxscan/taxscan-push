@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { apiErrorMessage, DISPATCH_TIMEOUT_MS, PUSH_REQUEST, useApi } from '../composables/useApi';
 import type { ApiError, RequestOptions } from '../composables/useApi';
 import { useAuth } from '../composables/useAuth';
 import { useTestDevice } from '../composables/useTestDevice';
 import ConfirmPush from '../components/ConfirmPush.vue';
+import { pushLinkProblem } from '../composables/pushLink';
 import { composeFill, copiedFromLine, readComposeQuery, schedulePrefill, type ComposeCopy } from '../composables/scheduleAgain';
 
 type DispatchResult = {
@@ -42,7 +43,8 @@ const TOPICS = [
 
 const title = ref('');
 const body = ref('');
-const url = ref('https://www.taxscan.in/');
+// Starts empty, and is emptied after each accepted send: a pre-filled address got links pasted after it (brief 2026-12-23-shopscan-links).
+const url = ref('');
 const icon = ref('');
 const targetMode = ref<'all' | 'topics'>('all');
 const selectedTopics = ref<string[]>([]);
@@ -161,16 +163,26 @@ const target = computed(() => {
   return { type: 'topics' as const, topics: selectedTopics.value };
 });
 
+// What is wrong with the link, shown under the box: the check made here while typing, else the server's answer to the last Send
+// (page not found, not an allowed site). The server's answer is dropped as soon as the link is changed.
+const linkProblem = computed(() => pushLinkProblem(url.value));
+const linkRefusal = ref<string | null>(null);
+const linkMessage = computed(() => linkProblem.value ?? linkRefusal.value);
+const linkRow = ref<HTMLElement | null>(null);
+watch(url, () => {
+  linkRefusal.value = null;
+});
+
 // Enough to send the real campaign (audience + schedule must be valid too).
 const canSend = computed(() => {
-  if (!title.value || !body.value || !url.value) return false;
+  if (!title.value || !body.value || !url.value || linkProblem.value) return false;
   if (targetMode.value === 'topics' && selectedTopics.value.length === 0) return false;
   if (scheduleMode.value === 'later' && !scheduledAtLocal.value) return false;
   return true;
 });
 
 // Enough to preview on this device (audience/schedule don't apply to a preview).
-const canTest = computed(() => Boolean(title.value && body.value && url.value));
+const canTest = computed(() => Boolean(title.value && body.value && url.value) && !linkProblem.value);
 
 function clearStatus() {
   result.value = null;
@@ -191,17 +203,9 @@ function newRequestId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 }
 
-// Set while a successful send clears its picture, so that clearing alone doesn't mint a new id:
-// pressing Send again on the unchanged text must still meet the server's duplicate_send refusal.
-let keepRequestIdOnce = false;
-
 watch(
   [title, body, url, icon, targetMode, selectedTopics, breaking, force, scheduleMode, scheduledAtLocal, picture],
   () => {
-    if (keepRequestIdOnce) {
-      keepRequestIdOnce = false;
-      return;
-    }
     requestId.value = null;
   },
   { deep: true },
@@ -270,21 +274,27 @@ async function send() {
   try {
     const res = await api.post<DispatchResult>('/api/send', buildPayload(), PUSH_REQUEST);
     result.value = res;
-    // The picture belongs to the push just accepted; left attached it would silently ride on the next push's
-    // LinkedIn and Facebook posts. Every other field stays. A refusal or no reply lands in catch and keeps it.
-    if (picture.value) {
-      keepRequestIdOnce = true;
-      removePicture();
-    }
-    // Same for the unticked pages: they were for that push only, so the next one starts with every page ticked. Not watched, so the
-    // one-time id is untouched and pressing Send again on the unchanged text still meets the server's duplicate_send refusal.
+    // The link and the picture belong to the push just accepted: an old link gets pasted after, and a picture left attached would
+    // ride on the next push's social posts. The empty link also keeps Send off, so the same message cannot go twice by a second
+    // press. A refusal or no reply lands in catch and keeps both.
+    url.value = '';
+    if (picture.value) removePicture();
+    // Same for the unticked pages: they were for that push only, so the next one starts with every page ticked.
     socialOff.value = [];
     copiedFrom.value = null;
   } catch (e) {
+    const err = e as ApiError;
+    const reply = err.body as { error?: string; message?: string } | undefined;
+    // About the link (page not found, not an allowed site): said beside the link box, everything typed stays.
+    if (reply?.message && ((err.status === 410 && reply.error === 'dead_link') || (err.status === 400 && reply.error === 'invalid_request'))) {
+      linkRefusal.value = reply.message;
+      await nextTick();
+      linkRow.value?.scrollIntoView({ block: 'center' });
+      return;
+    }
     errorBanner.value = apiErrorMessage(e);
     // An unticked page that is no longer in use: the server refused and sent nothing. Its message is shown as it came; re-read the list
     // so the group matches what is really on. Nothing is reset, so the send stays "not done" and the same one-time id is kept.
-    const err = e as ApiError;
     if (err.status === 400 && (err.body as { error?: string } | undefined)?.error === 'unknown_social_page') {
       await loadSocialPages(true);
     }
@@ -389,11 +399,19 @@ onMounted(async () => {
       </div>
 
       <div class="row">
-        <div class="form-row">
+        <div ref="linkRow" class="form-row">
           <label for="url">Click URL</label>
-          <input id="url" v-model="url" type="url" placeholder="https://www.taxscan.in/…" />
-          <small class="muted" style="font-size: 11px">
-            An article, a course (academy.taxscan.in) or a product (shop.taxscan.in) link.
+          <input
+            id="url"
+            v-model="url"
+            type="url"
+            placeholder="Paste the page's full link"
+            :aria-invalid="!!linkMessage"
+            aria-describedby="url-help"
+          />
+          <p v-if="linkMessage" class="link-err" role="alert" data-testid="link-problem">{{ linkMessage }}</p>
+          <small id="url-help" class="muted" style="font-size: 11px">
+            An article, a course (academy.taxscan.in) or a product (shopscan.in) link.
           </small>
         </div>
         <div class="form-row">
@@ -633,6 +651,15 @@ onMounted(async () => {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+.link-err {
+  margin: 6px 0 4px;
+  font-size: 13px;
+  color: var(--danger);
+  font-weight: 600;
+}
+input[aria-invalid='true'] {
+  border-color: var(--danger);
 }
 .pic-err {
   margin: 8px 0 0;

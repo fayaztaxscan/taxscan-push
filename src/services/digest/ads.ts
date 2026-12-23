@@ -2,6 +2,7 @@ import type { DigestAudience } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { AD_SLOTS, isAllowedAdUrl, isAllowedDigestUrl, withUtm } from './renderer';
+import { DOUBLED_LINK_MESSAGE, isDoubledUrl } from '../../lib/urlAllowlist';
 import type { FrozenItem } from './builder';
 import { istDateOf, istInstant } from './retryPolicy';
 import { adUtmContent, forbiddenForAudience } from './adRules';
@@ -384,8 +385,10 @@ export const AdInputSchema = z
     status: z.enum(['ACTIVE', 'PAUSED'], { error: 'Status must be Active or Paused' }).default('ACTIVE'),
   })
   .superRefine((v, ctx) => {
-    if (!isAllowedDigestUrl(v.linkUrl)) {
-      ctx.addIssue({ code: 'custom', path: ['linkUrl'], message: 'The link must go to taxscan.in, academy.taxscan.in or shop.taxscan.in (ALLOWED_PUSH_HOSTS)' });
+    if (isDoubledUrl(v.linkUrl)) {
+      ctx.addIssue({ code: 'custom', path: ['linkUrl'], message: DOUBLED_LINK_MESSAGE });
+    } else if (!isAllowedDigestUrl(v.linkUrl)) {
+      ctx.addIssue({ code: 'custom', path: ['linkUrl'], message: 'The link must go to taxscan.in, academy.taxscan.in or shopscan.in (ALLOWED_PUSH_HOSTS)' });
     } else if (!isAllowedAdUrl(v.linkUrl)) {
       ctx.addIssue({ code: 'custom', path: ['linkUrl'], message: 'The link must start with https://' });
     } else if ([...new URL(v.linkUrl).searchParams.keys()].some((k) => k.toLowerCase().startsWith('utm_'))) {

@@ -6,6 +6,7 @@ import type { DigestEnv } from '../lib/env';
 import { reportCategoryLabels } from '../services/reports';
 import { AD_IMAGE_ROLES, ImageRejected, ROLE_SIZE, UPLOAD_LIMIT, assetUrl, readAsset, storeImage, ASSET_FILE, roleSizeText, type AdImageRole } from '../services/digest/adImages';
 import { AdInputSchema, SLOT_NUMBERS, adCoverage, linkHost, nextBuildAt, utmPreview, type AdInput } from '../services/digest/ads';
+import { MOVED_SHOP_MESSAGE, isMovedShopUrl } from '../lib/urlAllowlist';
 import { validateDigestSchedule } from '../services/digest/scheduler';
 import { digestUtmCampaign } from '../services/digest/renderer';
 import { istDateOf } from '../services/digest/retryPolicy';
@@ -123,11 +124,16 @@ export function createDigestAdsRouter(o: DigestAdsRouterOptions): Router {
   const invalid = (res: Response, issues: { message: string; path?: PropertyKey[] }[]) =>
     res.status(400).json({ error: 'invalid_request', issues: issues.map((i) => ({ message: i.message, path: (i.path ?? []).map(String) })) });
 
-  /** Parses + checks the referenced image exists. Returns the input or sends a 400. */
-  async function parseAd(req: Request, res: Response): Promise<AdInput | null> {
+  /** Parses + checks the referenced image exists. Returns the input or sends a 400. `savedLink` = the ad's current link (edit only). */
+  async function parseAd(req: Request, res: Response, savedLink?: string): Promise<AdInput | null> {
     const parsed = AdInputSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
       invalid(res, parsed.error.issues);
+      return null;
+    }
+    // A new ad or a changed link may not go to the old shop; an ad that already does can still be saved as it is.
+    if (isMovedShopUrl(parsed.data.linkUrl) && parsed.data.linkUrl !== savedLink) {
+      invalid(res, [{ message: MOVED_SHOP_MESSAGE, path: ['linkUrl'] }]);
       return null;
     }
     if (parsed.data.imageId && !(await prisma.digestAdImage.findUnique({ where: { id: parsed.data.imageId }, select: { id: true } }))) {
@@ -209,7 +215,7 @@ export function createDigestAdsRouter(o: DigestAdsRouterOptions): Router {
       const existing = await prisma.digestAd.findFirst({ where: { id: req.params.id, portal: o.portal() } });
       if (!existing) return res.status(404).json({ error: 'not_found' });
       if (existing.status === 'ARCHIVED') return res.status(409).json({ error: 'archived', message: 'An archived ad cannot be edited.' });
-      const input = await parseAd(req, res);
+      const input = await parseAd(req, res, existing.linkUrl);
       if (!input) return;
       const changed = (Object.keys(input) as (keyof AdInput)[]).filter((k) => JSON.stringify(input[k]) !== JSON.stringify(existing[k]));
       // Conditional on not-archived, so a concurrent archive is never undone by a save.

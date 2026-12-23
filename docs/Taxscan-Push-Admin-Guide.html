@@ -105,8 +105,8 @@
   </div>
   <div class="cover-meta">
     Admin URL: <strong>https://push.taxscan.in/admin/</strong> &nbsp;·&nbsp; Audience: editors &amp; administrators
-    &nbsp;·&nbsp; Version 2.53 &nbsp;·&nbsp; Updated 10 December 2026
-    <br>Version 2.48: the app's new name, Taxscan Reach, and how the Home Screen icon picks it up (section 9); the WhatsApp tabs are now WhatsApp Channel and WhatsApp Premium Group.<br>Version 2.49: new <strong>WhatsApp Devices</strong> tab (section 11), and every WhatsApp link now carries <code>utm_medium=whatsapp</code>.<br>Version 2.50: new <strong>WhatsApp</strong> tab on Reports (section 8) &mdash; reads by WhatsApp device, channel and premium group.<br>Version 2.51: <strong>Copy next 2</strong> on the WhatsApp Channel (section 11); device colours in Reports &rarr; WhatsApp now match their names (section 8).<br>Version 2.52: <strong>ads are Compose pushes</strong> &mdash; Compose &ldquo;Post to&rdquo; chooses the WhatsApp lists (section 7), each list shows them as <em>Ad</em> rows and on an <em>ad card</em> with a tracked link, the new <em>Ad report</em> counts posts and clicks (section 11), and <strong>Schedule again</strong> repeats a push you made (section 7).<br>Version 2.53: <strong>signing in</strong> (section 2) &mdash; a <em>Show password</em> eye on every password box, and, once an administrator switches them on, <em>Forgot password?</em> (a reset link by email) and <em>Email me a code instead</em> (a six-digit code by email).
+    &nbsp;·&nbsp; Version 2.54 &nbsp;·&nbsp; Updated 23 December 2026
+    <br>Version 2.48: the app's new name, Taxscan Reach, and how the Home Screen icon picks it up (section 9); the WhatsApp tabs are now WhatsApp Channel and WhatsApp Premium Group.<br>Version 2.49: new <strong>WhatsApp Devices</strong> tab (section 11), and every WhatsApp link now carries <code>utm_medium=whatsapp</code>.<br>Version 2.50: new <strong>WhatsApp</strong> tab on Reports (section 8) &mdash; reads by WhatsApp device, channel and premium group.<br>Version 2.51: <strong>Copy next 2</strong> on the WhatsApp Channel (section 11); device colours in Reports &rarr; WhatsApp now match their names (section 8).<br>Version 2.52: <strong>ads are Compose pushes</strong> &mdash; Compose &ldquo;Post to&rdquo; chooses the WhatsApp lists (section 7), each list shows them as <em>Ad</em> rows and on an <em>ad card</em> with a tracked link, the new <em>Ad report</em> counts posts and clicks (section 11), and <strong>Schedule again</strong> repeats a push you made (section 7).<br>Version 2.53: <strong>signing in</strong> (section 2) &mdash; a <em>Show password</em> eye on every password box, and, once an administrator switches them on, <em>Forgot password?</em> (a reset link by email) and <em>Email me a code instead</em> (a six-digit code by email).<br>Version 2.54: the shop is now <strong>shopscan.in</strong>; links with two addresses joined together are refused and the Compose link box starts empty; a page that is not found is not sent; a campaign's details show its link; and a <strong>scheduled push can be cancelled</strong> (section 7).
   </div>
 </div>
 
@@ -382,7 +382,7 @@ announcement, or anything you want out on your own terms.</p>
   <tbody>
     <tr><td><strong>Title</strong></td><td>The headline the reader sees. Keep it short and punchy — this is what makes them click.</td></tr>
     <tr><td><strong>Body</strong></td><td>One line of detail under the title.</td></tr>
-    <tr><td><strong>Click URL</strong></td><td>The page that opens when they tap the notification — usually a taxscan.in article, but you can also link a course (<strong>academy.taxscan.in</strong>) or a product (<strong>shop.taxscan.in</strong>).</td></tr>
+    <tr><td><strong>Click URL</strong></td><td>The page that opens when they tap the notification — usually a taxscan.in article, but you can also link a course (<strong>academy.taxscan.in</strong>) or a product (<strong>shopscan.in</strong>). The box starts empty, and is emptied after each send: paste the page's full link. See <em>Checking the link</em> below.</td></tr>
     <tr><td><strong>Icon URL</strong> <span class="muted">(optional)</span></td><td>Leave blank to use the Taxscan logo.</td></tr>
     <tr><td><strong>Picture for LinkedIn, Facebook and Telegram</strong> <span class="muted">(optional)</span></td><td>A picture for the social posts only, never the notification. See <em>Picture for LinkedIn, Facebook and Telegram</em> below.</td></tr>
     <tr><td><strong>Post to</strong> <span class="muted">(shown when a social channel is on)</span></td><td>The social pages for this push, all ticked. <strong>Untick a page to leave it out of this one push.</strong> See <em>Post to: leave a social page out of one push</em> below.</td></tr>
@@ -405,6 +405,13 @@ announcement, or anything you want out on your own terms.</p>
   </ul>
 </div>
 
+<h3>Checking the link</h3>
+<ul>
+  <li><strong>The shop has moved to shopscan.in.</strong> A new push, test or digest ad with a <em>shop.taxscan.in</em> link is refused. <em>Schedule again</em> on an old shop push fills in the shopscan.in link for you.</li>
+  <li><strong>Two addresses joined together</strong> (for example <em>https://www.taxscan.in/https://shopscan.in/&hellip;</em>) are refused. Clear the box and paste only the page's own link.</li>
+  <li><strong>A page that is not found is not sent.</strong> Compose says so under the link box and keeps everything you typed. A scheduled push whose page has gone by its time is not sent either, and whoever scheduled it gets an email.</li>
+</ul>
+
 <h3>The two important switches</h3>
 <table>
   <thead><tr><th style="width:24%">Switch</th><th>What it does &amp; when to use it</th></tr></thead>
@@ -419,6 +426,8 @@ announcement, or anything you want out on your own terms.</p>
 <h3>Scheduling</h3>
 <ul>
   <li><strong>Send now</strong> or <strong>Schedule for later</strong> (pick a date &amp; time). <span class="muted">Note: Force send is immediate only.</span></li>
+  <li><strong>To cancel a scheduled push:</strong> on <strong>Campaigns</strong>, click the push (sort by <em>Status</em> to find it), press <strong>Cancel scheduled push</strong>, then <strong>Don't send it</strong>. It shows as <strong>CANCELLED</strong> and is never sent. A push that has already started cannot be cancelled.</li>
+  <li><strong>To change a scheduled push:</strong> cancel it, then use <strong>Schedule again</strong> on its row and choose <em>Everywhere</em>.</li>
   <li><strong>Send now</strong> asks you to confirm who it goes to first. If the screen then says <em>"No reply from the server in time"</em>, don't press it again — check <strong>Campaigns</strong>. A repeat of the same message is refused, so it can never reach everyone twice.</li>
 </ul>
 
@@ -432,8 +441,8 @@ The picture is used only on those posts, never in the notification itself.</p>
       breaks a rule is refused with the reason on screen.</li>
   <li>After the upload you see a preview and its size; <strong>Remove</strong> takes it off this push. A scheduled push keeps
       its picture until it sends. <strong>Test on this device</strong> ignores the picture.</li>
-  <li>Once <strong>Send now</strong> or <strong>Schedule</strong> succeeds, Compose clears the picture (the other fields stay), so
-      it cannot ride on your next push by mistake. If the send is refused, the picture stays attached.</li>
+  <li>Once <strong>Send now</strong> or <strong>Schedule</strong> succeeds, Compose clears the picture and the link (the other fields stay), so
+      neither can ride on your next push by mistake. If the send is refused, the picture stays attached.</li>
   <li>A large picture on a slow connection may take a while. If there is no reply in time, Compose says the picture
       <em>may still be uploading</em>: in a moment, choose the same file again to see its preview.</li>
   <li><strong>WhatsApp</strong> is still shared by hand: download the picture from Compose (<strong>Download</strong> under the
@@ -540,6 +549,7 @@ wording, such as <em>WhatsApp: posted by anagha at 10:42</em> or <em>LinkedIn: f
 that channel's screen on the day the article was pushed. The Channels column is not sortable. Where an administrator has
 switched on <em>every push posts</em> for LinkedIn or Facebook (sections 12 and 13; Telegram always posts every push, section 14), a course or shop product gets that mark too,
 and a push that is sent again shows the mark of <strong>its own</strong> post, not its first one.</p>
+<p>Click a row to open the push's details. They show its <strong>link</strong> in full, with <strong>Open</strong> and <strong>Copy</strong> (the link as typed, without tracking). <em>Not sent: the page was not found</em> appears on a scheduled push whose page had gone, and a push still waiting for its time has <strong>Cancel scheduled push</strong> (section 7).</p>
 <p>Every column is sortable — click the heading. The four that tell you how a notification performed:</p>
 <table>
   <thead><tr><th style="width:16%">Column</th><th>What it counts</th></tr></thead>
@@ -567,7 +577,7 @@ and a push that is sent again shows the mark of <strong>its own</strong> post, n
 everywhere or on the WhatsApp lists only (section 7). Automatic pushes do not have it.</p>
 <div class="box tip"><span class="box-t">A dash (—) is not a zero</span>
   <strong>—</strong> means <em>no read data for this link</em>, not "nobody read it". You'll see it on a course or
-  product link (academy / shop pages aren't tracked here) and on articles older than read tracking. Numbers for
+  product link (academy / shopscan.in pages aren't tracked here) and on articles older than read tracking. Numbers for
   the last day or two also keep rising for about 48 hours as Google Analytics settles.</div>
 
 <h3>The Reports screen — coverage at a glance</h3>
@@ -1612,7 +1622,7 @@ Clicked is normal. <strong>via Push</strong> is the overlap: the readers we brou
 
 <h3>Why does a campaign show "—" in the Reads column?</h3>
 <p>It means there's no read data for that link, <em>not</em> that nobody read it. Course and product links
-(academy / shop) aren't tracked, and articles from before read tracking started have no figures. Very recent
+(academy / shopscan.in) aren't tracked, and articles from before read tracking started have no figures. Very recent
 sends also fill in over about 48 hours.</p>
 
 <h3>What is Google Discover, and why is it on the Reports screen?</h3>
