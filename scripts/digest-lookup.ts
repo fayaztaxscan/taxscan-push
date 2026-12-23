@@ -8,7 +8,8 @@
  *
  * Prints, per name (TS-DIGEST-<date>-<AUDIENCE>): every campaign Mailercloud has
  * with exactly that name — id, Mailercloud's status word, our state and reach.
- * Two or more = a duplicate (delete the extra one). Never prints the API key or
+ * Two or more = a duplicate (delete the extra one). Also lists the day's "Send to other lists" campaigns
+ * (TS-DIGEST-LISTS-<date>-*). Never prints the API key or
  * an address. Uses MAILERCLOUD_API_KEY from the environment it runs in.
  *
  * Read-only by construction: the client is built with `readOnly: true` (every
@@ -18,7 +19,7 @@
 
 import type { DigestAudience } from '@prisma/client';
 import { env } from '../src/lib/env';
-import { createReadOnlyLookupSender, formatLookup, lookupDigestCampaigns, parseLookupDate } from '../src/services/digest/lookup';
+import { createReadOnlyLookupSender, formatLookup, lookupDigestCampaigns, lookupListCampaigns, parseLookupDate } from '../src/services/digest/lookup';
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -48,6 +49,8 @@ async function main(): Promise<void> {
   }
   console.log(`Mailercloud lookup (read-only) for ${runDate.toISOString().slice(0, 10)}, portal ${arg('portal') ?? env.rss.portal}`);
   const rows = await lookupDigestCampaigns(sender, { runDate, portal: arg('portal') ?? env.rss.portal, audiences });
+  // The day's "Send to other lists" campaigns are copies of the Free version.
+  if (rawAudience !== 'PREMIUM') rows.push(...(await lookupListCampaigns(sender, { runDate, portal: arg('portal') ?? env.rss.portal })));
   for (const line of formatLookup(rows)) console.log(line);
 }
 

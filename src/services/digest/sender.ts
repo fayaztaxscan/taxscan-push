@@ -66,6 +66,25 @@ export type CampaignStatus = {
 
 export type CampaignReport = { opens: number | null; clicks: number | null };
 
+/** A Mailercloud list as `searchLists` returns it (the count can be stale and includes people who cannot be mailed). */
+export type ProviderList = { id: string; name: string; contactCount: number | null };
+
+export type SegmentRule = { filter_type: 'tag'; operator: 'is_not_tagged'; filter_by: 'any_of'; value: string[] };
+/** `lists` are list NAMES, not ids (Mailercloud's rule). */
+export type SegmentInput = { name: string; lists: string[]; rules: SegmentRule[] };
+
+/** A segment as read back. GET shows tag ids as numbers, so only the rules' shape is comparable. */
+export type ProviderSegment = {
+  match: string | null;
+  lists: string[];
+  rules: { filterType: string | null; operator: string | null }[];
+  countStatus: 'pending' | 'ready' | null;
+  activeCount: number | null;
+};
+
+/** A campaign's results. Null = the provider did not say (never read as 0). */
+export type ListReport = { sent: number | null; bounces: number | null; unsubscribes: number | null; complaints: number | null };
+
 export interface DigestSender {
   /** Credential + reachability check. Resolves on success, throws SenderError otherwise. */
   health(): Promise<void>;
@@ -95,6 +114,25 @@ export interface DigestSender {
    * — an unreadable answer is never "inactive".
    */
   webhookStatus?(webhookId: string): Promise<{ active: boolean }>;
+  /* OPTIONAL: "Send to other lists" (listSends.ts). A sender has all of these or none (`isListSender`). */
+  /** Every list in the account, all pages. An unreadable reply throws, never "none". */
+  searchLists?(): Promise<ProviderList[]>;
+  /** The segment with exactly this name, or null. Segments cannot be deleted, so one per set of lists is reused. */
+  findSegmentByName?(name: string): Promise<{ segmentId: string } | null>;
+  createSegment?(input: SegmentInput): Promise<{ segmentId: string }>;
+  /** Also forces a recount. */
+  updateSegment?(segmentId: string, input: SegmentInput): Promise<void>;
+  getSegment?(segmentId: string): Promise<ProviderSegment>;
+  listReport?(campaignId: string): Promise<ListReport>;
+}
+
+export type ListSender = DigestSender &
+  Required<Pick<DigestSender, 'findCampaignByName' | 'searchLists' | 'findSegmentByName' | 'createSegment' | 'updateSegment' | 'getSegment' | 'listReport'>>;
+
+export function isListSender(s: DigestSender | null): s is ListSender {
+  return Boolean(
+    s && s.findCampaignByName && s.searchLists && s.findSegmentByName && s.createSegment && s.updateSegment && s.getSegment && s.listReport,
+  );
 }
 
 /**

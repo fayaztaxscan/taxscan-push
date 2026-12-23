@@ -198,6 +198,16 @@ export const WRITER_FATAL_MANY = 10;
 
 /** The copy for one alert kind. Unknown (future) kinds get a generic text, never nothing. */
 export function alertCopy(kind: string, m: AlertMarker, cfg: DigestEnv = env.digest, guardOn: boolean = env.audience.digestFromCms): AlertCopy {
+  // One per list send (`list_complaint_<send id>`), raised by the complaint brake.
+  if (kind.startsWith('list_complaint_')) {
+    const lists = safeDetail(m.lists, cfg);
+    return {
+      short: 'Lists switched off: spam complaints',
+      what: `The digest sent to other lists (${lists}) had a spam-complaint rate of ${Number(m.ratePct)}% (limit ${Number(m.thresholdPct)}%): ${Number(m.complaints)} of ${Number(m.delivered)} delivered.`,
+      did: 'Switched those lists off. The daily digest itself is not affected.',
+      todo: 'Find out why readers marked it as spam. An ADMIN can switch a list on again under Admin → Digests (Other lists).',
+    };
+  }
   const cutoff = `${cfg.cutoff} IST`;
   const who = variantWords(m);
   const retryNow = `press Retry now in Admin → Digests before ${cutoff}`;

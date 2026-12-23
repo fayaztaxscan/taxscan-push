@@ -7,7 +7,11 @@ import {
   type CampaignStatus,
   type DigestSender,
   type DraftInput,
+  type ListReport,
   type ProviderCampaignState,
+  type ProviderList,
+  type ProviderSegment,
+  type SegmentInput,
 } from './sender';
 
 /**
@@ -23,6 +27,10 @@ import {
  *   testSend           POST /v1/campaign/testmail/{id}   (one call per address)
  *   findCampaignByName POST /v1/campaign/list        (search, exact-name match)
  *   webhookStatus      GET  /v1/webhooks/detail/{id} (task 13; status Active/1 vs Inactive/0)
+ *   searchLists        POST /v1/lists/search       ("Send to other lists")
+ *   findSegmentByName  POST /v1/segment/search
+ *   create/update/get  POST /v1/segments · PUT /v1/segments/{id} · GET /v1/segments/{id}  (there is no delete)
+ *   listReport         GET  /v1/campaign/{id}       (report_summary sent / hard_bounce / unsubscribe / spam_complaints_count)
  *
  * Read-only mode (`readOnly: true`, task 13 — the `digest:lookup` CLI): every
  * write (createDraft, schedule, testSend) is refused inside `call()` before
@@ -59,6 +67,8 @@ export const MC_BACKOFF_CAP_MS = 30_000;
 /** Page size and page limit for the exact-name lookup (the API allows 10–100 per page). */
 const LIST_PAGE_SIZE = 100;
 const LIST_MAX_PAGES = 5;
+/** Page limit for the list and segment searches (~142 lists today). */
+const SEARCH_MAX_PAGES = 20;
 /** Whole-lookup budget: stays well under the runner's 10-minute stale-claim window. */
 const LIST_DEADLINE_MS = 5 * 60_000;
 
@@ -85,7 +95,21 @@ export type MailercloudOptions = {
 };
 
 type Mode = 'read' | 'write';
-type Op = 'health' | 'createDraft' | 'updateSubject' | 'schedule' | 'status' | 'report' | 'testSend' | 'findCampaignByName' | 'webhookStatus';
+type Op =
+  | 'health'
+  | 'createDraft'
+  | 'updateSubject'
+  | 'schedule'
+  | 'status'
+  | 'report'
+  | 'testSend'
+  | 'findCampaignByName'
+  | 'webhookStatus'
+  | 'searchLists'
+  | 'findSegment'
+  | 'createSegment'
+  | 'updateSegment'
+  | 'getSegment';
 type Reply = { status: number; body: unknown };
 
 /** Error codes that mean the connection was never made, so no request byte reached the provider. */
@@ -261,7 +285,7 @@ export class MailercloudSender implements DigestSender {
    * pages than allowed throws, never "none".
    */
   async findCampaignsByName(name: string): Promise<{ campaignId: string; status: string | null }[]> {
-    return this.scanByName(name, false);
+    return (await this.scanByName(name, false)).map(({ campaignId, status }) => ({ campaignId, status }));
   }
 
   /**
@@ -282,7 +306,95 @@ export class MailercloudSender implements DigestSender {
     throw this.err('RETRYABLE', 'webhookStatus', 'unreadable webhook status reply');
   }
 
+  /** Every campaign whose name starts with `prefix`, with its status (`digest:lookup`: the day's list campaigns). */
+  async findCampaignsByPrefix(prefix: string): Promise<{ name: string; campaignId: string; status: string | null }[]> {
+    return this.scanByName(prefix, false, (name) => name.startsWith(prefix));
+  }
+
+  /* ---- "Send to other lists": lists, segments, results ------------- */
+
+  async searchLists(): Promise<ProviderList[]> {
+    const out: ProviderList[] = [];
+    for (const row of await this.pages('searchLists', `${this.o.baseV1}/lists/search`, { search_name: '', list_type: 1 })) {
+      const id = idOf(row);
+      const name = typeof row.name === 'string' ? row.name : '';
+      if (!id || !name) throw this.err('RETRYABLE', 'searchLists', 'unreadable list reply');
+      out.push({ id, name, contactCount: num(row.contact_count) });
+    }
+    return out;
+  }
+
+  async findSegmentByName(name: string): Promise<{ segmentId: string } | null> {
+    // The documented search needs all five fields; `search` filters by name, the exact match is ours.
+    const rows = await this.pages('findSegment', `${this.o.baseV1}/segment/search`, { search: name, sort_field: 'name', sort_order: 'asc' });
+    const hit = rows.find((r) => r.name === name);
+    if (!hit) return null;
+    const id = idOf(hit);
+    if (!id) throw this.err('RETRYABLE', 'findSegment', 'matching segment has no id');
+    return { segmentId: id };
+  }
+
+  async createSegment(input: SegmentInput): Promise<{ segmentId: string }> {
+    const reply = await this.call('createSegment', 'write', 'POST', `${this.o.baseV1}/segments`, segmentBody(input));
+    const id = idOf(reply.body);
+    // Made without an id: the next check finds it by its name.
+    if (!id) throw this.err('AMBIGUOUS', 'createSegment', `HTTP ${reply.status} without a segment id`, { http: reply.status });
+    return { segmentId: id };
+  }
+
+  async updateSegment(segmentId: string, input: SegmentInput): Promise<void> {
+    await this.call('updateSegment', 'write', 'PUT', `${this.o.baseV1}/segments/${encodeURIComponent(segmentId)}`, segmentBody(input));
+  }
+
+  async getSegment(segmentId: string): Promise<ProviderSegment> {
+    const reply = await this.call('getSegment', 'read', 'GET', `${this.o.baseV1}/segments/${encodeURIComponent(segmentId)}`);
+    const data = asRecord(reply.body)?.data;
+    const s = Array.isArray(data) ? asRecord(data[0]) : asRecord(data) ?? asRecord(reply.body);
+    const lists = s && Array.isArray(s.lists) ? s.lists : null;
+    const rules = s && Array.isArray(s.rules) ? s.rules : null;
+    if (!s || !lists || !rules) throw this.err('RETRYABLE', 'getSegment', 'unreadable segment reply');
+    const status = typeof s.count_status === 'string' ? s.count_status.toLowerCase() : '';
+    return {
+      match: typeof s.match === 'string' ? s.match.toLowerCase() : null,
+      lists: lists.map((l) => (typeof l === 'string' ? l : String(asRecord(l)?.name ?? ''))),
+      rules: rules.map((r) => {
+        const x = asRecord(r);
+        return {
+          filterType: typeof x?.filter_type === 'string' ? x.filter_type : null,
+          operator: typeof x?.operator === 'string' ? x.operator : null,
+        };
+      }),
+      countStatus: status === 'ready' || status === 'pending' ? status : null,
+      activeCount: num(s.active_count),
+    };
+  }
+
+  async listReport(campaignId: string): Promise<ListReport> {
+    const r = asRecord((await this.campaign('report', campaignId)).report_summary);
+    return {
+      sent: num(r?.sent),
+      bounces: num(r?.hard_bounce),
+      unsubscribes: num(r?.unsubscribe),
+      complaints: num(r?.spam_complaints_count),
+    };
+  }
+
   /* ---------------------------------------------------------------- */
+
+  /** All rows of a paged `{limit, page}` search. Unreadable or too many pages throws, never a short answer. */
+  private async pages(op: Op, url: string, extra: Record<string, unknown>): Promise<Record<string, unknown>[]> {
+    const out: Record<string, unknown>[] = [];
+    for (let page = 1; page <= SEARCH_MAX_PAGES; page++) {
+      const reply = await this.call(op, 'read', 'POST', url, { limit: LIST_PAGE_SIZE, page, ...extra });
+      const data = asRecord(reply.body)?.data;
+      const items = Array.isArray(data) ? data : asRecord(data) ? Object.values(data as object) : null;
+      const rows = items?.map(asRecord);
+      if (!rows || rows.some((x) => x === null)) throw this.err('RETRYABLE', op, 'unreadable search reply');
+      out.push(...(rows as Record<string, unknown>[]));
+      if (rows.length < LIST_PAGE_SIZE) return out;
+    }
+    throw this.err('RETRYABLE', op, `more than ${SEARCH_MAX_PAGES} pages`);
+  }
 
   /**
    * Exact-name matches over the campaign list's `search` filter. `stopAtHit`: return
@@ -290,9 +402,13 @@ export class MailercloudSender implements DigestSender {
    * page. Null-safe: an unreadable reply, a match without an id, an exhausted time
    * budget or too many pages throw RETRYABLE — never an empty answer.
    */
-  private async scanByName(name: string, stopAtHit: boolean): Promise<{ campaignId: string; status: string | null }[]> {
+  private async scanByName(
+    name: string,
+    stopAtHit: boolean,
+    matches: (n: string) => boolean = (n) => n === name,
+  ): Promise<{ name: string; campaignId: string; status: string | null }[]> {
     const startedAt = Date.now();
-    const out: { campaignId: string; status: string | null }[] = [];
+    const out: { name: string; campaignId: string; status: string | null }[] = [];
     for (let page = 1; page <= LIST_MAX_PAGES; page++) {
       if (Date.now() - startedAt > LIST_DEADLINE_MS) {
         throw this.err('RETRYABLE', 'findCampaignByName', 'lookup inconclusive: time budget exceeded');
@@ -304,10 +420,10 @@ export class MailercloudSender implements DigestSender {
       });
       const items = listItems(reply.body);
       if (!items) throw this.err('RETRYABLE', 'findCampaignByName', 'unreadable campaign list reply');
-      for (const hit of items.filter((c) => c.name === name)) {
+      for (const hit of items.filter((c) => matches(c.name as string))) {
         const id = idOf(hit);
         if (!id) throw this.err('RETRYABLE', 'findCampaignByName', 'matching campaign has no id');
-        out.push({ campaignId: id, status: typeof hit.status === 'string' ? hit.status.slice(0, 40) : null });
+        out.push({ name: hit.name as string, campaignId: id, status: typeof hit.status === 'string' ? hit.status.slice(0, 40) : null });
       }
       if (stopAtHit && out.length > 0) return out;
       if (items.length < LIST_PAGE_SIZE) return out;
@@ -418,6 +534,10 @@ export function createMailercloudSender(
     replyEmail: cfg.mailercloud.replyEmail,
     ...overrides,
   });
+}
+
+function segmentBody(input: SegmentInput): Record<string, unknown> {
+  return { name: input.name, match: 'all', lists: input.lists, rules: input.rules };
 }
 
 /* ------------------------------------------------------------------ */

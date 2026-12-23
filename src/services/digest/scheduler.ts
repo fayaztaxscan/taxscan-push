@@ -1,6 +1,6 @@
 import { Prisma, type DigestRun } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
-import { env, type DigestEnv } from '../../lib/env';
+import { env, type AudienceEnv, type DigestEnv } from '../../lib/env';
 import { isQuietHours } from '../../lib/quietHours';
 import { safeErrorLog } from '../../lib/httpErrors';
 import { senderAddressProblems, type BuildContent } from './renderer';
@@ -15,6 +15,10 @@ import { sendDigestAlerts } from './alerts';
 import { awaitingOwnApproval, isManualOnly, runNeedsApproval, type ComplaintCheck } from './holds';
 import { digestSendStats } from './stats';
 import { healthSlots, runHealthChecks } from './health';
+import { tickListSends } from './listSendRunner';
+import { listSendsOn, maybeNewsletterPass } from './listSends';
+import type { TagClient } from './newsletterTag';
+import { isListSender } from './sender';
 import { scheduleCron } from '../../lib/lifecycle';
 
 /**
@@ -44,6 +48,9 @@ import { scheduleCron } from '../../lib/lifecycle';
  *   T+10/+30/+60, then hourly   verification polls (`nextVerifyAt`)
  *   T+60 (08:30)  "not approved yet" email, once, while approval is pending
  *   cut-off (17:00)  every tick from now on runs the runner's cut-off sweep
+ *
+ * "Send to other lists" (DIGEST_LIST_SENDS_ENABLED): each tick also moves unfinished list sends along, reads results that
+ * are due (`listSendRunner.ts`) and, once a day outside 07:10–09:30, starts the newsletter tag pass in the background.
  *
  * Days before today that are still open (the app was down at 17:00) are swept
  * too: `advanceRun` on a past day only ever runs the cut-off sweep.
@@ -188,6 +195,9 @@ export type TickDeps = {
   claimStaleMinutes?: number;
   /** Where the compact state-change lines go (default: console.log). */
   log?: (line: string) => void;
+  /** "Send to other lists": the audience config and the contact client for the newsletter tag (default: env). */
+  audience?: AudienceEnv;
+  tagClient?: TagClient;
 };
 
 export type TickReport = {
@@ -226,9 +236,39 @@ export async function digestTick(deps: TickDeps): Promise<TickReport> {
       // eslint-disable-next-line no-console
       console.error(`[digest] tick failed portal=${portal}`, safeErrorLog(err, { stack: true }));
     }
+    if (listSendsOn(cfg)) await listSendsTick(portal, deps, cfg);
   }
   if (deps.awaitAlerts) await awaitDigestAlerts();
   return report;
+}
+
+/** The list sends' part of a tick, on its own so a failure never touches the digest itself. */
+async function listSendsTick(portal: string, deps: TickDeps, cfg: DigestEnv): Promise<void> {
+  if (!isListSender(deps.sender)) return;
+  const now = deps.now ?? new Date();
+  try {
+    await tickListSends(portal, {
+      sender: deps.sender,
+      cfg,
+      now,
+      clock: deps.clock ?? (deps.now ? () => now : () => new Date()),
+      ...(deps.quiet ? { quiet: deps.quiet } : {}),
+      ...(deps.alerts !== undefined ? { alerts: deps.alerts } : {}),
+      ...(deps.claimStaleMinutes !== undefined ? { claimStaleMinutes: deps.claimStaleMinutes } : {}),
+      ...(deps.log ? { log: deps.log } : {}),
+    });
+    await maybeNewsletterPass({
+      cfg,
+      audience: deps.audience ?? env.audience,
+      sender: deps.sender,
+      portal,
+      now,
+      ...(deps.tagClient ? { tagClient: deps.tagClient } : {}),
+    });
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error(`[digest] list sends tick failed portal=${portal}`, safeErrorLog(err, { stack: true }));
+  }
 }
 
 async function portalTick(portal: string, deps: TickDeps, cfg: DigestEnv, entry: TickReport['portals'][number]): Promise<void> {
@@ -503,6 +543,8 @@ export type StartOptions = {
   sender?: DigestSender;
   /** Default: node-cron. */
   startCron?: CronStarter;
+  /** The newsletter tag's contact client (E2E_MOCK_SENDER passes its stand-in). */
+  tagClient?: TagClient;
 };
 
 /**
@@ -543,7 +585,7 @@ export function startDigestScheduler(
     return 'not_configured';
   }
   const sender = opts.sender ?? createMailercloudSender(cfg);
-  const ticker = createDigestTicker({ sender, cfg, quiet });
+  const ticker = createDigestTicker({ sender, cfg, quiet, ...(opts.tagClient ? { tagClient: opts.tagClient } : {}) });
   (opts.startCron ?? nodeCronStarter)(
     '* * * * *',
     // Returned (not `void`ed) so a shutdown can wait for the tick that is running.

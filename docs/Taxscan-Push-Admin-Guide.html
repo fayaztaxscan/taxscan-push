@@ -105,8 +105,8 @@
   </div>
   <div class="cover-meta">
     Admin URL: <strong>https://push.taxscan.in/admin/</strong> &nbsp;·&nbsp; Audience: editors &amp; administrators
-    &nbsp;·&nbsp; Version 2.54 &nbsp;·&nbsp; Updated 23 December 2026
-    <br>Version 2.48: the app's new name, Taxscan Reach, and how the Home Screen icon picks it up (section 9); the WhatsApp tabs are now WhatsApp Channel and WhatsApp Premium Group.<br>Version 2.49: new <strong>WhatsApp Devices</strong> tab (section 11), and every WhatsApp link now carries <code>utm_medium=whatsapp</code>.<br>Version 2.50: new <strong>WhatsApp</strong> tab on Reports (section 8) &mdash; reads by WhatsApp device, channel and premium group.<br>Version 2.51: <strong>Copy next 2</strong> on the WhatsApp Channel (section 11); device colours in Reports &rarr; WhatsApp now match their names (section 8).<br>Version 2.52: <strong>ads are Compose pushes</strong> &mdash; Compose &ldquo;Post to&rdquo; chooses the WhatsApp lists (section 7), each list shows them as <em>Ad</em> rows and on an <em>ad card</em> with a tracked link, the new <em>Ad report</em> counts posts and clicks (section 11), and <strong>Schedule again</strong> repeats a push you made (section 7).<br>Version 2.53: <strong>signing in</strong> (section 2) &mdash; a <em>Show password</em> eye on every password box, and, once an administrator switches them on, <em>Forgot password?</em> (a reset link by email) and <em>Email me a code instead</em> (a six-digit code by email).<br>Version 2.54: the shop is now <strong>shopscan.in</strong>; links with two addresses joined together are refused and the Compose link box starts empty; a page that is not found is not sent; a campaign's details show its link; and a <strong>scheduled push can be cancelled</strong> (section 7).
+    &nbsp;·&nbsp; Version 2.55 &nbsp;·&nbsp; Updated 23 December 2026
+    <br>Version 2.48: the app's new name, Taxscan Reach, and how the Home Screen icon picks it up (section 9); the WhatsApp tabs are now WhatsApp Channel and WhatsApp Premium Group.<br>Version 2.49: new <strong>WhatsApp Devices</strong> tab (section 11), and every WhatsApp link now carries <code>utm_medium=whatsapp</code>.<br>Version 2.50: new <strong>WhatsApp</strong> tab on Reports (section 8) &mdash; reads by WhatsApp device, channel and premium group.<br>Version 2.51: <strong>Copy next 2</strong> on the WhatsApp Channel (section 11); device colours in Reports &rarr; WhatsApp now match their names (section 8).<br>Version 2.52: <strong>ads are Compose pushes</strong> &mdash; Compose &ldquo;Post to&rdquo; chooses the WhatsApp lists (section 7), each list shows them as <em>Ad</em> rows and on an <em>ad card</em> with a tracked link, the new <em>Ad report</em> counts posts and clicks (section 11), and <strong>Schedule again</strong> repeats a push you made (section 7).<br>Version 2.53: <strong>signing in</strong> (section 2) &mdash; a <em>Show password</em> eye on every password box, and, once an administrator switches them on, <em>Forgot password?</em> (a reset link by email) and <em>Email me a code instead</em> (a six-digit code by email).<br>Version 2.54: the shop is now <strong>shopscan.in</strong>; links with two addresses joined together are refused and the Compose link box starts empty; a page that is not found is not sent; a campaign's details show its link; and a <strong>scheduled push can be cancelled</strong> (section 7).<br>Version 2.55: once switched on, the approved Free digest can be <strong>sent to other Mailercloud lists</strong> (section 9).
   </div>
 </div>
 
@@ -891,6 +891,25 @@ preview and draft are ready as usual; it goes out <strong>only when someone pres
   <li>You can still <strong>Edit subject</strong> on the Free version after Premium is approved; it locks when Free is pressed, or at the cut-off.</li>
   <li>A day nobody presses it reads <strong>Not sent today</strong>. That is normal, not a fault: no alert, no amber notice. Its top stories roll into the next digest.</li>
 </ul>
+<h3>Send to other lists — the Free edition, to more Mailercloud lists</h3>
+<p>When an administrator has switched this on, today's <strong>Free</strong> digest can also go to other Mailercloud lists (Premium never does).
+The email is the same one that was built and approved this morning.</p>
+<ul>
+  <li><strong>Who is left out:</strong> paid readers, people who opted out of marketing, former members and free sign-ups who already get the
+      digest, and newsletter subscribers. Someone on two ticked lists gets one email.</li>
+  <li><strong>When:</strong> only after the digest is <strong>approved</strong> and before 17:00, never at night (23:00–07:00) and not while it is Held.
+      When the button is greyed out, the reason is written under it.</li>
+  <li><strong>How:</strong> on Digests press <strong>Send to other lists</strong>, tick the lists and press <strong>Check</strong>. Mailercloud counts the
+      real readers, which can take a few minutes (longer when newsletter subscribers must first be marked). Then press <strong>Send…</strong>,
+      read the number, and press <strong>Send</strong>. Cancel is selected. A sent email can't be recalled.</li>
+  <li><strong>Each list once a day.</strong> A list already sent today shows the time and cannot be ticked.</li>
+  <li><strong>Two separate sends on the same day can reach the same person twice.</strong> Tick all the lists together.</li>
+  <li><strong>Results</strong> (counted, sent, unsubscribes, bounces, complaints) appear on the day and under <em>Last 14 days</em>. “—” means not known yet.</li>
+  <li>If spam complaints pass the limit, those lists are <strong>switched off</strong> and the administrators are emailed.</li>
+</ul>
+<p><strong>Administrators</strong> choose the lists in the <strong>Other lists</strong> card at the bottom of Digests: search, press <em>Add</em>, tick
+<em>“People on this list signed up with us or bought from us”</em>, then <em>Add list</em>. Publishers can send, but only to lists on that card.
+A list the digest already uses cannot be added.</p>
 <h3>Audience card — when it says the Premium digest is held, or would be</h3>
 <p>When a check on the reader lists fails, administrators see one line under the card's summary that says why.
 <em>Premium digest held: &hellip;</em> means the <strong>send guard is on</strong> and the check is stopping that send.
@@ -1707,7 +1726,7 @@ brief CMS outage does <strong>not</strong> do this &mdash; if Push cannot get an
   strategy — reach out to your administrator.</div>
 
 <p class="muted" style="margin-top:26px; text-align:center; border-top:1px solid #e2e8f0; padding-top:12px">
-  Taxscan Reach · Admin User Guide · Version 2.51 · Updated 10 December 2026
+  Taxscan Reach · Admin User Guide · Version 2.55 · Updated 23 December 2026
 </p>
 </section>
 
