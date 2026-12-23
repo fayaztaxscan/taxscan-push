@@ -3,6 +3,7 @@ import { env, type DigestEnv } from '../../lib/env';
 import { createMailercloudSender, type MailercloudOptions, type MailercloudSender } from './mailercloud';
 import { redactError } from './sender';
 import { digestProviderCampaignName } from './runner';
+import { listCampaignPrefix } from './listSends';
 
 /**
  * Read-only Mailercloud lookup of a day's digest campaigns (task 13; the pilot
@@ -84,6 +85,35 @@ export async function lookupDigestCampaigns(
     rows.push(row);
   }
   return rows;
+}
+
+/** The day's "Send to other lists" campaigns (`TS-DIGEST-LISTS-<date>-<set>`), found by their name prefix (after a restore). */
+export async function lookupListCampaigns(
+  sender: MailercloudSender,
+  opts: { runDate: Date; portal: string; cfg?: DigestEnv },
+): Promise<LookupRow[]> {
+  if (sender.isReadOnly() !== true) throw new NotReadOnlyError();
+  const secrets = [(opts.cfg ?? env.digest).mailercloud.apiKey];
+  const prefix = listCampaignPrefix(opts.portal, opts.runDate);
+  try {
+    const hits = await sender.findCampaignsByPrefix(prefix);
+    if (hits.length === 0) return [{ name: `${prefix}*`, audience: 'FREE', found: [] }];
+    const byName = new Map<string, LookupRow>();
+    for (const hit of hits) {
+      const row = byName.get(hit.name) ?? { name: hit.name, audience: 'FREE' as const, found: [] };
+      byName.set(hit.name, row);
+      const f: LookupRow['found'][number] = { campaignId: hit.campaignId, listStatus: hit.status, state: null, targeted: null, reached: null };
+      try {
+        Object.assign(f, await sender.status(hit.campaignId));
+      } catch (err) {
+        f.error = redactError(err, secrets);
+      }
+      row.found.push(f);
+    }
+    return [...byName.values()];
+  } catch (err) {
+    return [{ name: `${prefix}*`, audience: 'FREE', found: [], error: redactError(err, secrets) }];
+  }
 }
 
 /** Plain lines for the terminal: names, ids, states and counts only. */

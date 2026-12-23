@@ -210,11 +210,28 @@ export function writerConfigProblems(cfg: AudienceEnv): string[] {
 }
 
 let writing = false;
+/** The digest's newsletter tagging holds the writer off while it runs: both PUT a union of tags they read just before. */
+let holds = 0;
+
+export function isWriterRunning(): boolean {
+  return writing;
+}
+
+/** Stops new writer ticks until the returned release is called. */
+export function holdWriter(): () => void {
+  holds += 1;
+  let released = false;
+  return () => {
+    if (!released) holds -= 1;
+    released = true;
+  };
+}
 let lastDryLog = { key: '', at: 0 };
 
 /** For tests. */
 export function resetWriterForTests(): void {
   writing = false;
+  holds = 0;
   lastDryLog = { key: '', at: 0 };
 }
 
@@ -222,7 +239,7 @@ export function resetWriterForTests(): void {
 export async function flushPending(deps: WriterDeps = {}): Promise<FlushReport> {
   const cfg = deps.cfg ?? env.audience;
   const dry = !cfg.writeMailercloud;
-  if (writing) return { ...emptyFlush(dry), skipped: 'busy' };
+  if (writing || holds > 0) return { ...emptyFlush(dry), skipped: 'busy' };
   writing = true;
   try {
     return await flushOnce(deps, cfg, dry);

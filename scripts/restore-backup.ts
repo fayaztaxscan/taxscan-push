@@ -42,6 +42,9 @@ const RESTORABLE = [
   'DigestSetting',
   'DigestAd',
   'DigestRun',
+  'DigestAllowedList',
+  'DigestListSend',
+  'DigestListSendList',
   'DigestSend',
   'DigestItem',
   'DigestAdPlacement',
@@ -140,6 +143,23 @@ async function upsert(table: Restorable, data: Record<string, unknown>): Promise
       return;
     case 'DigestRun':
       await prisma.digestRun.upsert({ where: { id }, create: data as never, update: data as never });
+      return;
+    case 'DigestAllowedList':
+      await prisma.digestAllowedList.upsert({
+        where: { portal_mcListId: { portal: data.portal as string, mcListId: data.mcListId as string } },
+        create: data as never,
+        update: data as never,
+      });
+      return;
+    case 'DigestListSend':
+      await prisma.digestListSend.upsert({ where: { id }, create: data as never, update: data as never });
+      return;
+    case 'DigestListSendList':
+      await prisma.digestListSendList.upsert({
+        where: { portal_runDate_mcListId: { portal: data.portal as string, runDate: data.runDate as Date, mcListId: data.mcListId as string } },
+        create: data as never,
+        update: data as never,
+      });
       return;
     case 'DigestSend':
       await prisma.digestSend.upsert({ where: { id }, create: data as never, update: data as never });

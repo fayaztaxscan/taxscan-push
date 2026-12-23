@@ -110,6 +110,10 @@ export const BACKUP_TABLES = [
   // restore keep DIGEST_ENABLED/DIGEST_SEND_LIVE off until someone has checked
   // Mailercloud for today's campaign (docs/BACKUPS.md).
   'DigestRun',
+  // "Send to other lists": the allowed lists and the once-a-day ledger (after DigestRun, which a send points at).
+  'DigestAllowedList',
+  'DigestListSend',
+  'DigestListSendList',
   'DigestSend',
   'DigestItem',
   // Ad rotation (least recently placed) and the per-ad report. Small.
@@ -179,6 +183,12 @@ function delegateFor(table: BackupTable) {
       return prisma.digestAd;
     case 'DigestRun':
       return prisma.digestRun;
+    case 'DigestAllowedList':
+      return prisma.digestAllowedList;
+    case 'DigestListSend':
+      return prisma.digestListSend;
+    case 'DigestListSendList':
+      return prisma.digestListSendList;
     case 'DigestSend':
       return prisma.digestSend;
     case 'DigestItem':

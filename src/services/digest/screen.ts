@@ -264,6 +264,7 @@ const AUDIT_WORDS: Record<string, string> = {
   DIGEST_SCHEDULED: 'Handed to Mailercloud to send',
   DIGEST_SKIPPED: 'Skipped',
   DIGEST_FREE_PRESSED: 'Send Free pressed',
+  DIGEST_LIST_SEND_PRESSED: 'Sent to other lists',
 };
 
 const audienceWord = (a: unknown) => (a === 'FREE' ? 'Free' : a === 'PREMIUM' ? 'Premium' : null);

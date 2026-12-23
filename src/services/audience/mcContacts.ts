@@ -11,6 +11,7 @@ import { env, type AudienceEnv } from '../../lib/env';
  *   remove tags              POST /v1/contact/tag/remove  body {id, tag_ids}
  *   read the tag catalogue   POST /v1/tags/search
  *   read a segment's count   POST /v1/segment/search
+ *   read one list's contacts POST /v1/contact/search/{listId}   (the digest's newsletter tag; read only)
  *   re-subscribe (lift path) POST /v1/contacts/resubscribe body {email, consent_source, consent_at} — refused
  *                            unless the client was built with `resubscribeWrites: true`
  * There is NO delete: the CMS deletes a contact on erasure itself (contract v1.3) and we never do.
@@ -85,6 +86,11 @@ export type McContact = {
 
 export type McTag = { id: string; name: string };
 
+/** One contact of a list search: tag NAMES (no key at all when it has none) and the ids of every list it is on. */
+export type McListContact = { email: string; tags: string[]; listIds: string[] };
+
+export const LIST_CONTACTS_PAGE_SIZE = 100;
+
 export type ContactClientOptions = {
   apiKey: string;
   baseV1?: string;
@@ -158,6 +164,20 @@ export class McContactClient {
     const b = obj(r.body);
     if (r.status === 202 || b?.status === 'pending_confirmation') return 'pending_confirmation';
     return b?.changed === false ? 'already' : 'subscribed';
+  }
+
+  /** One page (100) of the contacts on a list, with their tags and lists. A short page is the last one. */
+  async searchListContacts(listId: string, page: number): Promise<McListContact[]> {
+    const r = await this.call('searchListContacts', 'POST', `/contact/search/${encodeURIComponent(listId)}`, { limit: LIST_CONTACTS_PAGE_SIZE, page });
+    const raw = obj(r.body)?.data;
+    const items = Array.isArray(raw) ? raw : obj(raw) ? Object.values(raw as object) : null;
+    if (!items) throw this.err('RETRYABLE', 'searchListContacts', 'unreadable reply', r.status);
+    return items.map((it) => {
+      const o = obj(it);
+      const email = o && typeof o.email === 'string' ? o.email : '';
+      if (!email) throw this.err('RETRYABLE', 'searchListContacts', 'unreadable reply', r.status);
+      return { email, tags: tagTokens(o!.tags), listIds: tagTokens(o!.list_ids) };
+    });
   }
 
   /** Every tag (id + name), all pages. */
