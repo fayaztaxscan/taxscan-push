@@ -85,6 +85,12 @@ export type ProviderSegment = {
 /** A campaign's results. Null = the provider did not say (never read as 0). */
 export type ListReport = { sent: number | null; bounces: number | null; unsubscribes: number | null; complaints: number | null };
 
+/**
+ * Mailercloud title-cases a campaign name when it saves it (`TS-DIGEST-…` comes back `Ts-Digest-…`), so names are
+ * compared by this key, never as written.
+ */
+export const campaignNameKey = (name: string): string => name.toLowerCase();
+
 export interface DigestSender {
   /** Credential + reachability check. Resolves on success, throws SenderError otherwise. */
   health(): Promise<void>;

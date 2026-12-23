@@ -642,7 +642,8 @@ describe('4: linking is explicit, on (iss, sub), never on e-mail alone', () => {
   describe('an ADMIN unlinks', () => {
     it('clears the link, audits it, and only an ADMIN may; a person who is not linked is a 409', async () => {
       const admin = await makeUser({ role: 'ADMIN' });
-      const target = await makeUser({ sub: '7001', cmsActive: false });
+      const sub = `9${String(Math.floor(Math.random() * 1e17)).padStart(17, '0')}`; // 18 digits: a short number can turn up by chance in an id or e-mail
+      const target = await makeUser({ sub, cmsActive: false });
       const publisher = await makeUser();
       const adminAgent = request.agent(app);
       await adminAgent.post('/api/auth/login').send({ email: admin.email, password: PASSWORD });
@@ -654,7 +655,7 @@ describe('4: linking is explicit, on (iss, sub), never on e-mail alone', () => {
       expect(list.body.ssoMode).toBe('both');
       const item = list.body.items.find((i: { id: string }) => i.id === target.id);
       expect(item.cms).toMatchObject({ linked: true, active: false });
-      expect(JSON.stringify(list.body)).not.toContain('7001'); // never the CMS sub
+      expect(JSON.stringify(list.body)).not.toContain(sub); // never the CMS sub
 
       const res = await adminAgent.post(`/api/users/${target.id}/cms-unlink`);
       expect(res.status).toBe(200);
@@ -668,7 +669,7 @@ describe('4: linking is explicit, on (iss, sub), never on e-mail alone', () => {
 
       // the password door is back for the person who was flagged "not active", and the CMS sign-in no longer finds a link
       expect((await request(app).post('/api/auth/login').send({ email: target.email, password: PASSWORD })).status).toBe(200);
-      await expectRefused(await signInVia(request.agent(app), 'login', { sub: '7001' }), 'not_linked');
+      await expectRefused(await signInVia(request.agent(app), 'login', { sub }), 'not_linked');
     });
   });
 });

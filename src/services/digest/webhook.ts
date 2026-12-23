@@ -2,7 +2,7 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { env, type DigestEnv } from '../../lib/env';
-import { redactError } from './sender';
+import { campaignNameKey, redactError } from './sender';
 import { afterSuppressionWrite } from '../suppression';
 
 /**
@@ -42,6 +42,7 @@ const CAMPAIGN_TYPES: ReadonlySet<EmailEventType> = new Set(['CAMPAIGN_SENT', 'C
 
 /** Our digest campaign names (`mcCampaignName`); only these names are ever copied into `meta`. */
 const OUR_CAMPAIGN_PREFIX = 'TS-DIGEST-';
+const isOurCampaignName = (name: string): boolean => campaignNameKey(name).startsWith(campaignNameKey(OUR_CAMPAIGN_PREFIX));
 /** A token shorter than this is treated as unset: the route answers 404 to everyone. */
 export const MIN_WEBHOOK_TOKEN_LENGTH = 32;
 /**
@@ -297,7 +298,7 @@ type Kept = Extract<NormalisedEvent, { ignored: false }>;
 function metaOf(e: Kept, cfg: Pick<DigestEnv, 'mailercloud'>): Prisma.InputJsonObject {
   const meta: Record<string, string> = { event: e.rawType };
   if (e.at) meta.at = e.at;
-  if (e.campaignName?.startsWith(OUR_CAMPAIGN_PREFIX)) meta.campaignName = e.campaignName.slice(0, 120);
+  if (e.campaignName && isOurCampaignName(e.campaignName)) meta.campaignName = e.campaignName.slice(0, 120);
   if (e.errorText) {
     const secrets = [cfg.mailercloud.apiKey, cfg.mailercloud.webhookToken, cfg.mailercloud.webhookTokenPrevious];
     meta.error = redactError(e.errorText, secrets).slice(0, 200);
@@ -308,16 +309,16 @@ function metaOf(e: Kept, cfg: Pick<DigestEnv, 'mailercloud'>): Prisma.InputJsonO
 /** Our digest variant for each campaign id / name in the batch. */
 async function linkSends(events: Kept[]): Promise<Map<string, string>> {
   const ids = [...new Set(events.map((e) => e.mcCampaignId).filter((v): v is string => !!v))];
-  const names = [...new Set(events.map((e) => e.campaignName).filter((v): v is string => !!v && v.startsWith(OUR_CAMPAIGN_PREFIX)))];
+  const names = [...new Set(events.map((e) => e.campaignName).filter((v): v is string => !!v && isOurCampaignName(v)))];
   const map = new Map<string, string>();
   if (ids.length === 0 && names.length === 0) return map;
   const sends = await prisma.digestSend.findMany({
-    where: { OR: [{ mcCampaignId: { in: ids } }, { mcCampaignName: { in: names } }] },
+    where: { OR: [{ mcCampaignId: { in: ids } }, { mcCampaignName: { in: names, mode: 'insensitive' } }] },
     select: { id: true, mcCampaignId: true, mcCampaignName: true },
   });
   for (const s of sends) {
     if (s.mcCampaignId) map.set(`id:${s.mcCampaignId}`, s.id);
-    map.set(`name:${s.mcCampaignName}`, s.id);
+    map.set(`name:${campaignNameKey(s.mcCampaignName)}`, s.id);
   }
   return map;
 }
@@ -539,7 +540,7 @@ export async function handleMailercloudWebhook(
     e,
     sendId:
       (e.mcCampaignId ? sends.get(`id:${e.mcCampaignId}`) : undefined) ??
-      (e.campaignName ? sends.get(`name:${e.campaignName}`) : undefined) ??
+      (e.campaignName ? sends.get(`name:${campaignNameKey(e.campaignName)}`) : undefined) ??
       null,
     meta: metaOf(e, cfg),
   }));
