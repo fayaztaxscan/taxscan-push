@@ -31,6 +31,7 @@ feeds as new, re-pushing stories subscribers already received.
 | **`EmailSuppression`** | Who must not be mailed. An opt-out cannot be re-derived; restoring without it would re-mail people who unsubscribed, bounced or complained. Holds addresses. |
 | `DigestTemplate`, `DigestAd`, `DigestAdImage` | Creative work. Image bytes are included as `{"$base64": …}` (each ≤ 150 KB, so a few MB for a few dozen ads), so a restored system can still draw every ad. |
 | `DigestRun`, `DigestSend`, `DigestItem`, `DigestAdPlacement` | The run ledger: history, the Mailercloud campaign id of every past variant, and the frozen html (≤ 30 days). `DigestItem` is the 90-day dedupe: without it yesterday's stories come back. Placements drive ad rotation and the per-ad report. **The ledger does NOT stop a same-day second digest** — see "What stops a second digest after a restore" below. |
+| `DigestAllowedList`, `DigestListSend`, `DigestListSendList` | "Send to other lists" (added 2026-12-23): which lists are allowed, and the once-a-day ledger. **After a restore keep `DIGEST_LIST_SENDS_ENABLED` off for that day:** the name lookup only recognises the same combination of lists, so a list already mailed today could be mailed again in another combination. |
 | `EmailEvent` | The live half of the digest counts and the webhook proof (hashes only, ≤ 90 days). |
 
 Restore order is the export order (foreign keys): `DigestAdImage` → `DigestAd`, and
@@ -38,12 +39,13 @@ Restore order is the export order (foreign keys): `DigestAdImage` → `DigestAd`
 
 ### What stops a second digest after a restore
 
-The backup runs at **02:20 IST** and the digest is built at **06:30** and sent at
-**07:30**. So the newest backup never contains today's run: a database restored
+The backup runs at **02:20 IST** and the digest is built at **08:00** and sent at
+**09:00** (06:30 / 07:30 before 12 Nov 2026). So the newest backup never contains today's run: a database restored
 mid-day has no record that this morning's digest went out, and the scheduler
 simply makes a fresh run for today. The restored ledger cannot help with that.
 
-What does stop it (since 2026-10-23) is **Mailercloud itself**:
+What does stop it is **Mailercloud itself** (designed 2026-10-23, but it only works since
+PR #140 on 2026-12-23: Mailercloud changes the capitals in our campaign names, and the lookup now ignores them):
 
 1. Campaign names are fixed per day and audience: `TS-DIGEST-2026-10-23-FREE`,
    `TS-DIGEST-2026-10-23-PREMIUM` (another portal than taxscan adds its name:

@@ -644,7 +644,7 @@ doesn't help either: the CMS only accepts our static IPs.
 **Workaround:** admin API endpoints that run the job in-process, e.g. `POST /api/admin/cms-views/backfill`
 (ADMIN bearer). A support message for Railway is drafted (owner).
 
-## 11. CMS webhook refused at our IP fence despite the right source IP (OPEN, 2026-10-29)
+## 11. CMS webhook refused at our IP fence despite the right source IP (✅ FIXED 2026-10-30, PR #86: reads Railway's two-hop X-Forwarded-For)
 
 **What:** the CMS's first real webhook (`evt_01M63XFAWNANZ9ZA7F9J06M3C6`) got 401 `step=fence`. Railway's HTTP log
 shows srcIp 148.113.0.114, which is allowlisted, so `cmsClientIp(req.ip, CF-Connecting-IP)` under `trust proxy 1`
@@ -659,3 +659,11 @@ The CMS retries hourly until 2026-10-30 13:28Z, then re-queues on request.
 forced dark, but the yellow button still renders brown in Chrome forced-dark and possibly Zoho dark. It stays
 readable (white on brown). A hosted button image was rejected (it made the text white on yellow). Revisit only if
 the trial shows it in a real inbox.
+
+## 13. Mailercloud behaves differently from what its API suggests (2026-12-23)
+
+- **Campaign names are title-cased on save** (`TS-DIGEST-2026-12-23-PREMIUM` → `Ts-Digest-2026-12-23-Premium`). Our exact-name lookup never
+  matched, so the protection against a second campaign after a lost reply or a restore did nothing. ✅ Fixed in PR #140 (`campaignNameKey()`);
+  the test fake now title-cases too. Segment names are not changed.
+- **`exclude_segments` does not exclude.** A test campaign with it still reached the excluded address (2 of 2 sent). Leave people out with
+  "not tagged" rules inside the segment instead, as `listSends.ts` does.

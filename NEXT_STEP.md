@@ -5,7 +5,15 @@ status changes so a fresh Claude session can pick up cleanly.
 
 ---
 
-## ▶️ NEXT STEPS / open items (as of 2026-10-29)
+## ▶️ NEXT STEPS / open items (as of 2026-12-23)
+
+**⏳ PENDING (2026-12-23) — current list. Everything built is live (main 948da4b, PRs #137–#140 today; #129–#136 on 10 Dec); nothing is being built. Older lists below are history.**
+a. First real "Send to other lists": an ADMIN adds one small list where people signed up or bought, after checking Mailercloud credit. Both "TS Test List … 2026-12-23" are switched off, kept for tests.
+b. Two ACTIVE digest ads still link to shop.taxscan.in → Anagha moves them to shopscan.in; then take that host out of `ALLOWED_PUSH_HOSTS`.
+c. 24 Dec: verdict on the prompt second chance (3 weeks since 3 Dec; judge on total grants a day).
+d. Waiting on others: Mailercloud credit → automatic Free (`DIGEST_FREE_MANUAL`=false); Desk SSO live + 1 week → our CMS sign-in; iZooto dues + subscriber transfer; Mailercloud auto-renew ("not now", owner 23 Dec).
+e. Not yet put to the owner: ideas in the lost-prompt study (`docs/audience/2026-12-10-lost-browser-prompt.md`, uncommitted).
+f. Small, later: `listSendRunner` `write()` doesn't stop the schedule call when its claim was lost (needs a 10-minute stall); `digestRetention` "EmailEvent fold" test fails at random; unused `WhatsAppAd*` tables; optional "Scheduled" filter on Campaigns.
 
 **⏳ PENDING (2026-11-12 evening) — current list; full version in memory `project_taxscan_push_state`.**
 a. ✅ PR #115 LIVE ~19:20 IST (flake fix, Facebook Shopscan, re-subscribe endpoint). Facebook Shopscan ON from 13:42:46Z; watch the first post. `AUDIENCE_RESUBSCRIBE_WRITES` ON — confirm on the first real lift (`resubscribed=1`, consent_at accepted).
