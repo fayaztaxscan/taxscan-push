@@ -24,6 +24,8 @@ const adding = ref<string | null>(null);
 const consent = ref(false);
 
 const SHOWN = 20;
+/** What the results on screen were searched for (the box may have been edited since). */
+const searched = ref('');
 const shown = computed(() => found.value?.slice(0, SHOWN) ?? []);
 
 async function load() {
@@ -42,9 +44,11 @@ async function search() {
   searchError.value = null;
   adding.value = null;
   try {
-    const res = await api.get<{ lists: FoundList[] }>(`/api/digest/allowed-lists/search?q=${encodeURIComponent(query.value.trim())}`, {
+    const q = query.value.trim();
+    const res = await api.get<{ lists: FoundList[] }>(`/api/digest/allowed-lists/search?q=${encodeURIComponent(q)}`, {
       timeoutMs: 30_000,
     });
+    searched.value = q;
     found.value = res.lists;
   } catch (e) {
     found.value = null;
@@ -137,15 +141,33 @@ async function toggle(l: AllowedList) {
 
     <form class="search" role="search" @submit.prevent="search">
       <label for="list-search">Add a list from Mailercloud</label>
+      <p id="list-search-how" class="muted search-help">
+        Mailercloud has more than 100 lists. Type part of the list's name and press Search. Capital letters don't matter. For example,
+        <em>academy</em> finds every list with "academy" in its name. Leave the box empty to see the first 20 in A–Z order.
+      </p>
+      <p id="list-search-which" class="muted search-help">
+        Choose only lists where people signed up with us or bought from us. The number beside each list is everyone on it, including
+        people who can't be mailed.
+      </p>
       <div class="search-row">
-        <input id="list-search" v-model="query" type="search" autocomplete="off" placeholder="List name" />
+        <input
+          id="list-search"
+          v-model="query"
+          type="search"
+          autocomplete="off"
+          placeholder="Part of the name, e.g. academy"
+          aria-describedby="list-search-how list-search-which"
+        />
         <button type="submit" class="btn" :disabled="searching">{{ searching ? 'Searching…' : 'Search' }}</button>
       </div>
     </form>
     <p v-if="searchError" class="banner err" role="alert">{{ searchError }}</p>
 
     <template v-if="found">
-      <p v-if="found.length === 0" class="muted">No Mailercloud list has that in its name.</p>
+      <p v-if="found.length === 0" class="muted" role="status">
+        <template v-if="searched">No Mailercloud list has "{{ searched }}" in its name. Try one word, or a shorter part of it.</template>
+        <template v-else>Mailercloud has no lists.</template>
+      </p>
       <ul v-else class="found">
         <li v-for="l in shown" :key="l.mcListId">
           <div class="found-row">
@@ -175,7 +197,7 @@ async function toggle(l: AllowedList) {
           </div>
         </li>
       </ul>
-      <p v-if="found.length > SHOWN" class="muted">{{ found.length - SHOWN }} more. Type more of the name to narrow it.</p>
+      <p v-if="found.length > SHOWN" class="muted">Showing {{ SHOWN }} of {{ found.length }}. Type more of the name to narrow it.</p>
     </template>
   </section>
 </template>
@@ -223,6 +245,11 @@ async function toggle(l: AllowedList) {
   justify-content: space-between;
   gap: 10px;
 }
+.search-help {
+  margin: 0 0 8px;
+  font-size: 13px;
+  max-width: 70ch;
+}
 .found-name {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -266,8 +293,16 @@ async function toggle(l: AllowedList) {
   gap: 8px;
 }
 @media (max-width: 720px) {
+  .search-row {
+    flex-wrap: wrap; /* the box takes the whole line, so its example is not cut off */
+  }
   .search-row input {
+    flex: 1 1 100%;
     font-size: 16px; /* no iOS zoom */
+    min-height: 44px;
+  }
+  .search-row .btn {
+    flex: 1;
     min-height: 44px;
   }
   .consent-tick {
