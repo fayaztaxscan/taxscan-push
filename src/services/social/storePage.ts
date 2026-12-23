@@ -99,6 +99,8 @@ function fetchable(pageUrl: string): boolean {
 /** ONE request for the page's head. Never throws. `pageUrl` must be a course / product link, or another page, on an allowed host. */
 export async function fetchStorePage(pageUrl: string, f: typeof fetch = fetch): Promise<StorePageResult> {
   if (!fetchable(pageUrl) || !isAllowedPushUrl(pageUrl)) return { ok: false, reason: 'page_host' };
+  // www.shopscan.in only 301s to the bare host, and this fetch follows no redirect (the channels that fetch the push's own URL).
+  pageUrl = pageUrl.trim().replace(/^https:\/\/www\.shopscan\.in(?=[/?#]|$)/i, 'https://shopscan.in');
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), STORE_PAGE_TIMEOUT_MS);
   try {

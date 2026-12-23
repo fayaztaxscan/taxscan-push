@@ -39,6 +39,7 @@ const ACTIONS = [
   'USER_INVITE_ACCEPTED',
   'CAMPAIGN_DISPATCHED',
   'CAMPAIGN_DISPATCH_FAILED',
+  'CAMPAIGN_CANCELLED',
   'REVIEW_APPROVED',
   'REVIEW_REJECTED',
   'REVIEW_PUSHED',
@@ -192,7 +193,10 @@ function summarize(item: AuditItem): string {
       return `${m.email ?? 'Invitee'} accepted their invite as ${m.role ?? '—'}`;
     case 'CAMPAIGN_DISPATCHED':
       return `Dispatched: sent ${m.sent ?? '?'}, failed ${m.failed ?? '?'}, capped ${m.capped ?? '?'}`;
+    case 'CAMPAIGN_CANCELLED':
+      return 'Cancelled a scheduled push. It was not sent';
     case 'CAMPAIGN_DISPATCH_FAILED':
+      if (m.reason === 'dead_link') return 'Scheduled push not sent: the page was not found';
       return `Dispatch failed — ${m.error ?? 'unknown error'}`;
     case 'REVIEW_APPROVED':
       return 'Approved from Review — queued for the pacer';

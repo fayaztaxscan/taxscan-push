@@ -16,7 +16,7 @@ re-push of an article first pushed before go-live (looked for up to 14 days befo
 however long ago it was pushed, paced by the gap, the daily cap and the stops below. The CMS hashtag/keyword fetch is LinkedIn's (fail-open).
 
 **Optionally, from a time the owner sets (`FACEBOOK_ALL_PUSHES_FROM`), the page posts EVERY push**, like the push notification itself:
-articles, `academy.taxscan.in` courses and `shop.taxscan.in` products, one post per push, repeats included. See "Every push posts"
+articles, `academy.taxscan.in` courses and `shopscan.in` products, one post per push, repeats included. See "Every push posts"
 below; unset, everything in this section is exactly how the page behaves.
 
 The post: `POST https://graph.facebook.com/<FACEBOOK_GRAPH_VERSION>/<page-id>/feed`, form-encoded `message`, `link`,
@@ -35,7 +35,7 @@ FACEBOOK_ALL_PUSHES_FROM (from <ISO time>)`.
   Set the variable to the moment you switch on. It never reaches back before `FACEBOOK_POST_FROM` (`newRuleFrom()`).
 - **What qualifies** (`isAllPushesCampaign()` in `src/services/social/allPushes.ts`, a new rule beside `isPublicArticleCampaign()`, which is
   unchanged for the WhatsApp queue): a SENT campaign with `lastSentAt` set, not test-segment-only, on `ALLOWED_PUSH_HOSTS`, whose URL is a
-  taxscan.in article, `https://academy.taxscan.in/course/<slug>` or `https://shop.taxscan.in/products/<slug>`. Home pages, section pages,
+  taxscan.in article, `https://academy.taxscan.in/course/<slug>` or `https://shopscan.in/products/<slug>` (also `www.shopscan.in` and, for past pushes, `shop.taxscan.in`). Home pages, section pages,
   collections and every other page do not.
 - **One post per push.** The row key is `push:<campaignId>:<lastSentAt ms>` in `FacebookPost.articleKey`; a resend of the same campaign row
   has a new `lastSentAt`, so it posts again, while two overlapping ticks cannot post the same push twice. Under the new rule the 14-day

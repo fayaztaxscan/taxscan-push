@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import { useApi } from '../composables/useApi';
 import { useAuth } from '../composables/useAuth';
 import type { ApiError } from '../composables/useApi';
+import { canCancelPush, openableHref } from '../composables/pushLink';
+import ConfirmPush from './ConfirmPush.vue';
 
 type CampaignCreator = {
   id: string;
@@ -24,6 +26,10 @@ type Campaign = {
   scheduledAt: string | null;
   createdByUserId: string | null;
   createdBy: CampaignCreator;
+  /** The stored link, without our UTMs. */
+  url?: string;
+  /** 'dead_link' = a scheduled push that was not sent because its page was gone. */
+  notSentReason?: string;
 };
 
 type AuditItem = {
@@ -38,7 +44,8 @@ type AuditItem = {
 };
 
 const props = defineProps<{ campaignId: string }>();
-const emit = defineEmits<{ (e: 'close'): void }>();
+// 'changed': a push was cancelled (or had already started), so the list behind is out of date.
+const emit = defineEmits<{ (e: 'close'): void; (e: 'changed'): void }>();
 
 const api = useApi();
 // The audit log is ADMIN-only (owner, 29 Oct): a publisher's detail shows the campaign without it.
@@ -65,8 +72,9 @@ function fmtPct(n: number | null): string {
   return (n * 100).toFixed(1) + '%';
 }
 
-async function load(): Promise<void> {
-  loading.value = true;
+/** `quiet` re-reads behind what is on screen (after a cancel), without the Loading… flash. */
+async function load(quiet = false): Promise<void> {
+  loading.value = !quiet;
   error.value = null;
   try {
     // /api/campaigns?limit=200 is the simplest way to look up a single
@@ -109,7 +117,44 @@ const summary = computed(() => {
   ];
 });
 
-onMounted(load);
+const href = computed(() => openableHref(campaign.value?.url));
+const copyNote = ref('');
+async function copyLink(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(campaign.value?.url ?? '');
+    copyNote.value = 'Link copied.';
+  } catch {
+    copyNote.value = "Couldn't copy. Press and hold the link to copy it.";
+  }
+}
+
+// Cancel a scheduled push. Asked first, with the safe button focused (ConfirmPush).
+const confirmingCancel = ref(false);
+const cancelling = ref(false);
+const cancelNote = ref<{ ok: boolean; text: string } | null>(null);
+const noteEl = ref<HTMLElement | null>(null);
+const cancellable = computed(() => !!campaign.value && canCancelPush(campaign.value));
+
+async function cancelPush(): Promise<void> {
+  cancelling.value = true;
+  cancelNote.value = null;
+  try {
+    await api.post(`/api/campaigns/${encodeURIComponent(props.campaignId)}/cancel`, {});
+    cancelNote.value = { ok: true, text: 'Cancelled. It will not be sent.' };
+  } catch (e) {
+    cancelNote.value = { ok: false, text: apiErrorMessage(e) };
+  }
+  // Either way, show what the server now holds: cancelled, already sent, or still waiting.
+  await load(true);
+  cancelling.value = false;
+  confirmingCancel.value = false;
+  emit('changed');
+  // The button is at the foot of a long card, the answer near its top.
+  await nextTick();
+  noteEl.value?.scrollIntoView({ block: 'nearest' });
+}
+
+onMounted(() => load());
 </script>
 
 <template>
@@ -142,12 +187,30 @@ onMounted(load);
             Campaign id <code>{{ campaign.id }}</code> · captured
             {{ fmtDate(campaign.createdAt) }}
             <template v-if="campaign.sentAt"> · pushed {{ fmtDate(campaign.sentAt) }}</template>
+            <template v-else-if="campaign.scheduledAt"> · scheduled for {{ fmtDate(campaign.scheduledAt) }}</template>
           </p>
+
+          <div v-if="campaign.notSentReason === 'dead_link'" class="banner warn" data-testid="not-sent">
+            Not sent: the page was not found
+          </div>
+          <div v-if="cancelNote" ref="noteEl" class="banner" :class="cancelNote.ok ? 'ok' : 'err'" role="status" data-testid="cancel-note">
+            {{ cancelNote.text }}
+          </div>
+
+          <div v-if="campaign.url" class="link-block" data-testid="push-link">
+            <span class="muted link-label">Link</span>
+            <p class="link-url">{{ campaign.url }}</p>
+            <div class="link-actions">
+              <a v-if="href" class="btn btn-mini" :href="href" target="_blank" rel="noopener">Open</a>
+              <button type="button" class="btn btn-mini" @click="copyLink">Copy</button>
+              <span class="muted link-note" role="status">{{ copyNote }}</span>
+            </div>
+          </div>
 
           <div class="metrics-grid">
             <div v-for="s in summary" :key="s.label" class="metric-tile">
               <div class="metric-label">{{ s.label }}</div>
-              <div class="metric-value">{{ s.value }}</div>
+              <div class="metric-value" :class="{ 'status-word': s.label === 'Status' }">{{ s.value }}</div>
             </div>
           </div>
 
@@ -182,10 +245,70 @@ onMounted(load);
           </div>
 
           <div class="modal-actions">
+            <button v-if="cancellable" type="button" class="btn btn-danger cancel-push" @click="confirmingCancel = true">
+              Cancel scheduled push
+            </button>
             <button class="btn" @click="emit('close')">Close</button>
           </div>
         </template>
       </div>
     </div>
   </Teleport>
+
+  <ConfirmPush
+    v-if="confirmingCancel && campaign"
+    :title="campaign.title"
+    :busy="cancelling"
+    heading="Cancel this scheduled push?"
+    :detail="`It is set for ${fmtDate(campaign.scheduledAt)}. Once cancelled it will not be sent, and this cannot be undone.`"
+    cancel-label="Keep it scheduled"
+    confirm-label="Don't send it"
+    busy-label="Cancelling…"
+    @confirm="cancelPush"
+    @cancel="confirmingCancel = false"
+  />
 </template>
+
+<style scoped>
+/* A word, not a figure: SCHEDULED and CANCELLED must fit the same tile as a number. */
+.metric-value.status-word {
+  font-size: 15px;
+}
+.link-block {
+  margin: 0 0 16px;
+}
+.link-label {
+  font-size: 12px;
+}
+/* The whole address, wrapping anywhere: the doubled and wrong-host links this is here to show must be readable end to end. */
+.link-url {
+  margin: 2px 0 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.link-actions a.btn {
+  text-decoration: none;
+}
+.link-note {
+  font-size: 12px;
+}
+.cancel-push {
+  margin-right: auto;
+}
+@media (max-width: 720px) {
+  .link-actions .btn {
+    min-height: 44px;
+    min-width: 88px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+</style>

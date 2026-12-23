@@ -713,7 +713,7 @@ describe('9. fetching the page is safe', () => {
     expect(pulled).toBeLessThanOrEqual(STORE_PAGE_READ_BYTES / CHUNK + 2); // the cap, plus what the stream pre-reads
   });
   it('the LinkedIn picture hosts now include the two store hosts (and still refuse everything else)', async () => {
-    expect([...IMAGE_HOSTS].sort()).toEqual(['academy.taxscan.in', 'documents.taxscan.in', 'shop.taxscan.in', 'taxscan.in', 'www.taxscan.in']);
+    expect([...IMAGE_HOSTS].sort()).toEqual(['academy.taxscan.in', 'documents.taxscan.in', 'shop.taxscan.in', 'shopscan.in', 'taxscan.in', 'www.taxscan.in']);
     const ok = asFetch(async () => new Response(new Uint8Array([0xff, 0xd8, 1]), { status: 200, headers: { 'content-type': 'image/jpeg' } }));
     expect(await fetchCoverImage(SHOP_IMG, ok)).toMatchObject({ ok: true });
     expect(await fetchCoverImage(COURSE_IMG, ok)).toMatchObject({ ok: true });

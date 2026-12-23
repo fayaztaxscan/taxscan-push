@@ -19,6 +19,8 @@ enum CampaignStatus {
   SENT
   FAILED
   EXPIRED
+  /// A scheduled push a person cancelled before it went out. Never sent, posted or listed.
+  CANCELLED
 }
 
 enum EventType {
@@ -59,6 +61,7 @@ enum AuditAction {
   USER_INVITE_ACCEPTED
   CAMPAIGN_DISPATCHED
   CAMPAIGN_DISPATCH_FAILED
+  CAMPAIGN_CANCELLED
   REVIEW_APPROVED
   REVIEW_REJECTED
   REVIEW_PUSHED
@@ -197,6 +200,8 @@ model Campaign {
   /// means the process died mid-send; recoverStrandedClaims() closes it out as
   /// SENT or FAILED — never re-sends it. Null for every other path.
   claimedAt         DateTime?
+  /// Why a push was not sent when its time came ('dead_link': the page answered 404/410). Shown in the campaign details.
+  notSentReason     String?
   /// The Compose picture for the LinkedIn + Facebook posts (SocialImage.id, brief 2026-11-08-social-picture). A plain id, no
   /// foreign key: SocialImage is not in the backup, Campaign is. Null = no picture (every RSS push, every older campaign).
   socialImageId     String?

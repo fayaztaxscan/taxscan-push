@@ -207,6 +207,7 @@ async function backfillSelect(portal: string, now: Date): Promise<Campaign | nul
     where: {
       portal,
       sendQueue: { in: ['QUALIFIED', 'FALLBACK'] },
+      status: { not: 'CANCELLED' },
       createdAt: { gte: yStart, lt: todayStart },
     },
   });

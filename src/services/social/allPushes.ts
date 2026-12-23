@@ -17,7 +17,7 @@ import { articleContentOf, UTM_CONTENT_MAX } from '../whatsapp/postText';
  * What qualifies (`isAllPushesCampaign`), and nothing else:
  *   a taxscan.in article                          `articleContentOf` (https://www.taxscan.in/<section>/<slug>, or the old …-<id> shape)
  *   https://academy.taxscan.in/course/<slug>      a course
- *   https://shop.taxscan.in/products/<slug>       a shop product
+ *   https://shopscan.in/products/<slug>           a shop product (also www.shopscan.in, and the old shop.taxscan.in on past pushes)
  * on ALLOWED_PUSH_HOSTS, and not test-segment-only. The home page, a section page, a collection and any other page qualify ONLY under
  * SOCIAL_ANY_LINK_FROM (below). The caller has already selected `status = SENT`, `lastSentAt` set and the portal, exactly as for articles.
  *
@@ -38,8 +38,12 @@ export type StoreKind = 'course' | 'product';
 export type StoreLink = { kind: StoreKind; host: string; slug: string; /** `https://<host>/<dir>/<slug>`: no query, no fragment, no trailing slash. */ base: string };
 
 /** The two path shapes, by host. The slug is one path segment; a trailing slash is allowed. */
-const STORE_PATHS: Readonly<Record<string, { dir: string; kind: StoreKind }>> = {
+const STORE_PATHS: Readonly<Record<string, { dir: string; kind: StoreKind; canonical?: string }>> = {
   'academy.taxscan.in': { dir: 'course', kind: 'course' },
+  'shopscan.in': { dir: 'products', kind: 'product' },
+  // www.shopscan.in 301s to shopscan.in and the card fetch follows no redirect: its link is built and fetched on the bare host.
+  'www.shopscan.in': { dir: 'products', kind: 'product', canonical: 'shopscan.in' },
+  // The shop's old address: nothing new is sent to it, but past and already scheduled pushes still post and list.
   'shop.taxscan.in': { dir: 'products', kind: 'product' },
 };
 
@@ -57,7 +61,8 @@ export function storeLinkOf(url: string): StoreLink | null {
   if (!rule) return null;
   const m = new RegExp(`^/${rule.dir}/([^/]+)/?$`).exec(u.pathname);
   if (!m) return null;
-  return { kind: rule.kind, host, slug: m[1], base: `https://${host}/${rule.dir}/${m[1]}` };
+  const at = rule.canonical ?? host;
+  return { kind: rule.kind, host: at, slug: m[1], base: `https://${at}/${rule.dir}/${m[1]}` };
 }
 
 export type PageLink = {

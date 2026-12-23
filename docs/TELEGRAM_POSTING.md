@@ -7,7 +7,7 @@ The official **Telegram Bot API** over plain `fetch`; no SDK, no new dependency.
 
 ## What posts
 **Every push**, from `TELEGRAM_POST_FROM` (the go-live, which is also the every-push time): taxscan.in articles, `academy.taxscan.in`
-courses, `shop.taxscan.in` products and, from `SOCIAL_ANY_LINK_FROM`, any other allowed page (a collection, the pricing page, the home page).
+courses, `shopscan.in` products and, from `SOCIAL_ANY_LINK_FROM`, any other allowed page (a collection, the pricing page, the home page).
 One post per push; **an exact repeat posts again**. Never a test-segment-only send, never a link off `ALLOWED_PUSH_HOSTS`, never anything
 pushed before `TELEGRAM_POST_FROM` (a push exactly at it posts). Who sent the push never matters (pacer, Compose, Push now, Breaking, a
 backfill clone). **There is no age limit and no filtering against the channel's other posts** (owner's standing rule, 4 Nov: every social
