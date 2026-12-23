@@ -1,6 +1,6 @@
 import { randomBytes } from 'crypto';
 import { env } from '../../lib/env';
-import type { CampaignReport, CampaignStatus, DigestSender, DraftInput, SegmentInput } from './sender';
+import { campaignNameKey, type CampaignReport, type CampaignStatus, type DigestSender, type DraftInput, type SegmentInput } from './sender';
 import type { TagClient } from './newsletterTag';
 
 /**
@@ -39,7 +39,7 @@ export function createMockDigestSender(): DigestSender {
     },
     async testSend() {},
     async findCampaignByName(name: string) {
-      const hit = [...campaigns].find(([, c]) => c.name === name);
+      const hit = [...campaigns].find(([, c]) => campaignNameKey(c.name) === campaignNameKey(name));
       return hit ? { campaignId: hit[0] } : null;
     },
     async searchLists() {

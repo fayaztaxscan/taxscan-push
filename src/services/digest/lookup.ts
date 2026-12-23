@@ -1,7 +1,7 @@
 import type { DigestAudience } from '@prisma/client';
 import { env, type DigestEnv } from '../../lib/env';
 import { createMailercloudSender, type MailercloudOptions, type MailercloudSender } from './mailercloud';
-import { redactError } from './sender';
+import { campaignNameKey, redactError } from './sender';
 import { digestProviderCampaignName } from './runner';
 import { listCampaignPrefix } from './listSends';
 
@@ -100,8 +100,9 @@ export async function lookupListCampaigns(
     if (hits.length === 0) return [{ name: `${prefix}*`, audience: 'FREE', found: [] }];
     const byName = new Map<string, LookupRow>();
     for (const hit of hits) {
-      const row = byName.get(hit.name) ?? { name: hit.name, audience: 'FREE' as const, found: [] };
-      byName.set(hit.name, row);
+      const key = campaignNameKey(hit.name);
+      const row = byName.get(key) ?? { name: hit.name, audience: 'FREE' as const, found: [] };
+      byName.set(key, row);
       const f: LookupRow['found'][number] = { campaignId: hit.campaignId, listStatus: hit.status, state: null, targeted: null, reached: null };
       try {
         Object.assign(f, await sender.status(hit.campaignId));

@@ -4,6 +4,7 @@ import {
   SenderError,
   redactError,
   type CampaignReport,
+  campaignNameKey,
   type CampaignStatus,
   type DigestSender,
   type DraftInput,
@@ -308,7 +309,7 @@ export class MailercloudSender implements DigestSender {
 
   /** Every campaign whose name starts with `prefix`, with its status (`digest:lookup`: the day's list campaigns). */
   async findCampaignsByPrefix(prefix: string): Promise<{ name: string; campaignId: string; status: string | null }[]> {
-    return this.scanByName(prefix, false, (name) => name.startsWith(prefix));
+    return this.scanByName(prefix, false, (name) => campaignNameKey(name).startsWith(campaignNameKey(prefix)));
   }
 
   /* ---- "Send to other lists": lists, segments, results ------------- */
@@ -405,7 +406,7 @@ export class MailercloudSender implements DigestSender {
   private async scanByName(
     name: string,
     stopAtHit: boolean,
-    matches: (n: string) => boolean = (n) => n === name,
+    matches: (n: string) => boolean = (n) => campaignNameKey(n) === campaignNameKey(name),
   ): Promise<{ name: string; campaignId: string; status: string | null }[]> {
     const startedAt = Date.now();
     const out: { name: string; campaignId: string; status: string | null }[] = [];
@@ -420,7 +421,7 @@ export class MailercloudSender implements DigestSender {
       });
       const items = listItems(reply.body);
       if (!items) throw this.err('RETRYABLE', 'findCampaignByName', 'unreadable campaign list reply');
-      for (const hit of items.filter((c) => matches(c.name as string))) {
+      for (const hit of items.filter((c) => typeof c.name === 'string' && matches(c.name))) {
         const id = idOf(hit);
         if (!id) throw this.err('RETRYABLE', 'findCampaignByName', 'matching campaign has no id');
         out.push({ name: hit.name as string, campaignId: id, status: typeof hit.status === 'string' ? hit.status.slice(0, 40) : null });
