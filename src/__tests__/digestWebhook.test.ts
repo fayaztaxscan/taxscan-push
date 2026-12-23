@@ -175,6 +175,18 @@ describe('storing events', () => {
     expect(supp1.lastSeenAt.getTime()).toBe(supp0.lastSeenAt.getTime());
   });
 
+  it('an event with only the title-cased campaign name is linked to its send', async () => {
+    const { send } = await runWithSend();
+    // As Mailercloud returns it: no id, and `Ts-Digest-…` for our `TS-DIGEST-…`.
+    const name = send.mcCampaignName.toLowerCase().replace(/(^|-)([a-z])/g, (_, a, b) => a + b.toUpperCase());
+    expect(name).not.toBe(send.mcCampaignName);
+    const who = addr('titlecase');
+    await request(app()).post(URL_OK).send({ event: 'unsubscribe', email: who, campaign_name: name });
+    const row = await prisma.emailEvent.findFirstOrThrow({ where: { emailHash: sha(norm(who)) } });
+    expect(row.sendId).toBe(send.id);
+    await prisma.emailEvent.delete({ where: { id: row.id } });
+  });
+
   it('campaign events count once per campaign, whatever reader fields ride along', async () => {
     const id = camp();
     await request(app()).post(URL_OK).send({ event: 'campaign_sent', campaign_id: id, email: addr('cs1') });

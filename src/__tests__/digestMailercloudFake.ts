@@ -54,6 +54,13 @@ export type FakeSegment = {
   reads: number;
 };
 
+/** In each part between hyphens or spaces the first letter is a capital, every other letter small (`6528ba9a0e` → `6528Ba9a0e`). */
+export const titleCaseName = (name: string): string =>
+  name
+    .split(/([- ])/)
+    .map((part) => part.toLowerCase().replace(/[a-z]/, (c) => c.toUpperCase()))
+    .join('');
+
 export class FakeMailercloud {
   readonly requests: FakeRequest[] = [];
   readonly campaigns = new Map<string, FakeCampaign>();
@@ -99,7 +106,9 @@ export class FakeMailercloud {
   }
 
   /** Adds a campaign directly (as if made earlier, e.g. by a lost-reply create). */
-  addCampaign(name: string, status = 'Draft'): FakeCampaign {
+  /** As seen on the real account (2026-12-23): a saved campaign name comes back title-cased. Segment names do not. */
+  addCampaign(sent: string, status = 'Draft'): FakeCampaign {
+    const name = titleCaseName(sent);
     const id = `mc${++this.seq}`;
     const c: FakeCampaign = { id, name, status, body: {}, summary: { queued_total: 0, sent: 0, opens: 0, clicks: 0 } };
     this.campaigns.set(id, c);
@@ -240,7 +249,7 @@ export class FakeMailercloud {
       const search = String(b.search ?? '');
       const limit = Number(b.limit);
       const page = Number(b.page);
-      const all = [...this.campaigns.values()].filter((c) => c.name.includes(search));
+      const all = [...this.campaigns.values()].filter((c) => c.name.toLowerCase().includes(search.toLowerCase())); // ignores case
       const slice = all.slice((page - 1) * limit, page * limit);
       // Documented shape: data is an object keyed "0", "1", …
       const data = Object.fromEntries(slice.map((c, i) => [String(i), { id: c.id, name: c.name, status: c.status }]));
