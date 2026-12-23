@@ -20,6 +20,9 @@ import { digestActions, digestHistory, digestRunDetail } from '../services/diges
 import { editSubject } from '../services/digest/subjectEdit';
 import { createDigestAdsRouter } from './digestAds';
 import { createDigestTemplatesRouter } from './digestTemplates';
+import { createDigestListSendsRouter } from './digestListSends';
+import { listSendPanel, listSendViews, listSendsOn, type ListSendsDeps } from '../services/digest/listSends';
+import type { TagClient } from '../services/digest/newsletterTag';
 import type { MjmlCompiler } from '../services/digest/templates';
 import { requestClientIp } from '../lib/clientIp';
 
@@ -61,6 +64,10 @@ export type DigestRouterOptions = {
   alerts?: false;
   /** Minimum seconds between two test sends by one user (default 20). */
   testSendGapSeconds?: number;
+  /** "Send to other lists": the newsletter tag's contact client (default: from the audience env). */
+  tagClient?: TagClient;
+  /** Tests: the pauses of the newsletter tagging. */
+  sleep?: (ms: number) => Promise<void>;
   /** Templates: an injected MJML compiler (tests); null = "not installed". Default: the installed one, if any. */
   mjml?: MjmlCompiler | null;
 };
@@ -91,6 +98,23 @@ export function createDigestRouter(opts: DigestRouterOptions = {}): Router {
 
   const viewerCanTest = (req: Request, cfg: DigestEnv) =>
     Boolean(req.user && cfg.testRecipients.includes(req.user.email.toLowerCase()));
+
+  const listDeps = (): ListSendsDeps => {
+    const cfg = cfgOf();
+    return {
+      cfg,
+      audience: audOf(),
+      sender: senderOf(cfg),
+      portal: portalOf(),
+      quiet: quietOf(),
+      // A LIVE clock, as in `door`: a slow create must not schedule after the cut-off.
+      clock: opts.clock ?? (() => new Date()),
+      ...(opts.tagClient ? { tagClient: opts.tagClient } : {}),
+      ...(opts.sleep ? { sleep: opts.sleep } : {}),
+      ...(opts.alerts === false ? { alerts: false as const } : {}),
+    };
+  };
+  router.use(createDigestListSendsRouter(listDeps));
 
   // Ads (task 9): ADMIN or PUBLISHER, works with the digest switched off so ads can be prepared first.
   router.use(createDigestAdsRouter({ cfg: cfgOf, clock: nowOf, portal: portalOf }));
@@ -185,7 +209,9 @@ export function createDigestRouter(opts: DigestRouterOptions = {}): Router {
       const days = Number(req.query.days ?? 14);
       const runs = await digestHistory({ portal: portalOf(), days: Number.isFinite(days) ? days : 14, now: nowOf(), cfg: cfgOf() });
       res.setHeader('Cache-Control', 'no-store');
-      return res.json({ runs });
+      if (!listSendsOn(cfgOf())) return res.json({ runs });
+      const sends = await listSendViews(runs.map((r) => r.runId));
+      return res.json({ runs: runs.map((r) => ({ ...r, listSends: sends.filter((x) => x.runId === r.runId) })) });
     } catch (err) {
       return next(err);
     }
@@ -204,7 +230,9 @@ export function createDigestRouter(opts: DigestRouterOptions = {}): Router {
       });
       if (!detail) return res.status(404).json({ error: 'not_found' });
       res.setHeader('Cache-Control', 'no-store');
-      return res.json(detail);
+      if (!listSendsOn(cfg)) return res.json(detail);
+      const panel = await listSendPanel(req.params.id, listDeps());
+      return res.json(panel ? { ...detail, listSends: panel } : detail);
     } catch (err) {
       return next(err);
     }

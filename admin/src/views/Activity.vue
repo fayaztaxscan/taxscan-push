@@ -53,6 +53,10 @@ const ACTIONS = [
   'DIGEST_SCHEDULED',
   'DIGEST_FREE_PRESSED',
   'DIGEST_SKIPPED',
+  'DIGEST_LIST_ALLOWED',
+  'DIGEST_LIST_OFF',
+  'DIGEST_LIST_ON',
+  'DIGEST_LIST_SEND_PRESSED',
   'DIGEST_TEMPLATE_SAVED',
   'DIGEST_TEMPLATE_ACTIVATED',
   'DIGEST_TEMPLATE_ARCHIVED',
@@ -306,6 +310,20 @@ function summarize(item: AuditItem): string {
     }
     case 'WHATSAPP_REPOST_CANCELLED':
       return `Cancelled a repost request${typeof m.removed === 'number' ? ` (${plural(m.removed, 'device', 'devices')} had not posted yet)` : ''}`;
+    // Send to other lists: ids, list names and counts only. A switch-off with no user is the complaint brake.
+    case 'DIGEST_LIST_ALLOWED':
+      return `Allowed the Mailercloud list “${m.name ?? '—'}” for digest sends`;
+    case 'DIGEST_LIST_OFF':
+      return m.reason === 'complaint_rate'
+        ? `Switched off the list “${m.name ?? '—'}”: spam complaints were over the limit`
+        : `Switched off the list “${m.name ?? '—'}” for digest sends`;
+    case 'DIGEST_LIST_ON':
+      return `Switched the list “${m.name ?? '—'}” back on for digest sends`;
+    case 'DIGEST_LIST_SEND_PRESSED': {
+      const names = Array.isArray(m.lists) ? (m.lists as string[]).join(', ') : '—';
+      const n = typeof m.counted === 'number' ? ` (${m.counted.toLocaleString('en-IN')} people)` : '';
+      return `Sent the Free digest to other lists: ${names}${n}`;
+    }
     case 'DIGEST_TEMPLATE_SAVED': {
       const who = m.audience === 'PREMIUM' ? 'Premium' : 'Free';
       const changed = Array.isArray(m.changed) ? (m.changed as string[]) : null;

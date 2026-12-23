@@ -74,6 +74,10 @@ enum AuditAction {
   DIGEST_SUBJECT_EDITED
   DIGEST_SCHEDULED
   DIGEST_FREE_PRESSED
+  DIGEST_LIST_ALLOWED
+  DIGEST_LIST_OFF
+  DIGEST_LIST_ON
+  DIGEST_LIST_SEND_PRESSED
   DIGEST_SKIPPED
   DIGEST_TEMPLATE_SAVED
   DIGEST_TEMPLATE_ACTIVATED
@@ -714,8 +718,9 @@ model DigestRun {
   webhookActive       Boolean?
   createdAt           DateTime       @default(now())
 
-  sends DigestSend[]
-  items DigestItem[]
+  sends     DigestSend[]
+  items     DigestItem[]
+  listSends DigestListSend[]
 
   @@unique([portal, runDate])
 }
@@ -796,6 +801,81 @@ model DigestSend {
 
   @@unique([runId, audience])
   @@index([state, nextAttemptAt])
+}
+
+/// "Send to other lists" (brief 2026-12-23-digest-other-lists). The Mailercloud lists an ADMIN allows the day's Free digest
+/// to be sent to. Switching one off keeps the row (and the reason); only an ADMIN switches it on again.
+model DigestAllowedList {
+  id            String   @id @default(cuid())
+  portal        String   @default("taxscan")
+  mcListId      String
+  name          String
+  active        Boolean  @default(true)
+  offReason     String?
+  addedByUserId String?
+  addedAt       DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([portal, mcListId])
+}
+
+/// One Free digest sent to a set of allowed lists (one Mailercloud segment, one campaign). The write-ahead markers work as
+/// on DigestSend. A send that provably never left (FATAL before schedule) keeps this row and drops its DigestListSendList
+/// rows; an unclear one keeps them.
+model DigestListSend {
+  id                  String           @id @default(cuid())
+  portal              String           @default("taxscan")
+  runId               String
+  runDate             DateTime         @db.Date
+  state               DigestSendState  @default(PENDING)
+  segmentId           String
+  mcCampaignName      String           @unique // TS-DIGEST-LISTS-<runDate>-<set hash>
+  mcCampaignId        String?          @unique
+  subject             String
+  listNames           String[] // snapshot, for the history of a released send
+  counted             Int // the segment's count shown at confirm
+  targeted            Int?
+  reached             Int?
+  unsubscribes        Int? // null = unknown, never 0
+  bounces             Int?
+  complaints          Int?
+  complaintBrakeAt    DateTime? // the complaint brake fired for this send (once)
+  createAttemptedAt   DateTime?
+  createSentAt        DateTime?
+  scheduleAttemptedAt DateTime?
+  stepClaimedAt       DateTime?
+  scheduledAt         DateTime?
+  sentConfirmedAt     DateTime?
+  nextAttemptAt       DateTime?
+  attempts            Int              @default(0)
+  stepAttempts        Int              @default(0)
+  stepFirstFailureAt  DateTime?
+  lastError           String?
+  lastErrorKind       SenderErrorKind?
+  pressedByUserId     String?
+  pressedAt           DateTime
+
+  run   DigestRun            @relation(fields: [runId], references: [id], onDelete: Cascade)
+  lists DigestListSendList[]
+
+  @@index([portal, runDate])
+  @@index([state, nextAttemptAt])
+  @@index([runId])
+}
+
+/// The once-a-day rule: a list can be in only one send per IST day.
+model DigestListSendList {
+  id       String   @id @default(cuid())
+  sendId   String
+  portal   String
+  runDate  DateTime @db.Date
+  mcListId String
+  name     String
+
+  send DigestListSend @relation(fields: [sendId], references: [id], onDelete: Cascade)
+
+  @@unique([portal, runDate, mcListId])
+  @@index([sendId])
 }
 
 /// The frozen story list (task 4). Keyed by articleKey (taxscan's trailing id), NOT by GUID or

@@ -37,7 +37,7 @@ import { logWhatsAppDevices } from './services/whatsapp/devices';
 import { socialAnyLinkBootLine } from './services/social/allPushes';
 import { startAudienceSync } from './services/audience/boot';
 import { noticesBootLine } from './services/audience/notices';
-import { createMockDigestSender } from './services/digest/mockSender';
+import { createMockDigestSender, createMockTagClient } from './services/digest/mockSender';
 import { mockSendersEnabled } from './lib/mockSenderGuard';
 import { setStaffPushTransport } from './services/staffPush';
 import { safeErrorLog } from './lib/httpErrors';
@@ -66,9 +66,10 @@ if (useMocks) setStaffPushTransport(async () => ({ ok: true, statusCode: 201 }))
 // morning run, Send now / Retry now / Test send can be exercised locally.
 // Never set in production.
 const mockDigestSender = mockSender ? createMockDigestSender() : undefined;
+const mockTagClient = mockSender ? createMockTagClient() : undefined;
 const app = createApp({
   sender: mockSender,
-  ...(mockDigestSender ? { digest: { sender: mockDigestSender } } : {}),
+  ...(mockDigestSender ? { digest: { sender: mockDigestSender, tagClient: mockTagClient } } : {}),
 });
 
 const server = app.listen(env.port, () => {
@@ -94,7 +95,7 @@ const server = app.listen(env.port, () => {
   startBackupCron();
   startSubscriberSnapshot();
   startMetricsWarmer();
-  startDigestScheduler(undefined, undefined, mockDigestSender ? { sender: mockDigestSender } : {});
+  startDigestScheduler(undefined, undefined, mockDigestSender ? { sender: mockDigestSender, tagClient: mockTagClient } : {});
   startAudienceSync();
   // "Sign in with Taxscan CMS": one boot line (off / both / sso_only, or off with the variable that is missing), and the 10-minute
   // status check only when it is on.

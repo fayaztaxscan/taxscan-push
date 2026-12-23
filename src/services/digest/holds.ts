@@ -173,3 +173,63 @@ export function freePressRefusal(code: string, x: { quiet?: { start: string; end
       return 'Send Free cannot be pressed right now.';
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Send to other lists (brief 2026-12-23-digest-other-lists)           */
+/* ------------------------------------------------------------------ */
+
+/** Why a list send was refused, in plain words: ONE wording for the routes (409) and the button's `off(reason)`. */
+export function listSendRefusal(code: string, x: { quiet?: { start: string; end: string }; cutoff?: string; detail?: string } = {}): string {
+  switch (code) {
+    case 'not_today':
+      return "Only today's digest can be sent to other lists.";
+    case 'not_built':
+      return "Today's digest has not been built yet.";
+    case 'not_approved':
+      return "Approve today's digest first.";
+    case 'held_by_editor':
+      return "An editor held today's digest.";
+    case 'content_pending':
+      return 'The Free version is not ready: it is still waiting for its ads.';
+    case 'preview_only':
+      return 'Sending is switched off (preview only). DIGEST_SEND_LIVE must be on to send.';
+    case 'quiet_hours':
+      return `It is quiet hours${x.quiet ? ` (${x.quiet.start}–${x.quiet.end} IST)` : ''}; nothing is sent at night.`;
+    case 'past_cutoff':
+      return `It is past the cut-off${x.cutoff ? ` (${x.cutoff} IST)` : ''}; nothing is sent after it.`;
+    case 'config_invalid':
+      return `Sending to other lists is not set up${x.detail ? `: ${x.detail}` : ''}.`;
+    case 'provider_not_configured':
+      return 'Mailercloud is not configured (MAILERCLOUD_API_KEY is not set).';
+    case 'no_lists':
+      return 'Tick at least one list.';
+    case 'list_not_allowed':
+      return 'One of those lists is not allowed, or has been switched off.';
+    case 'list_sent_today':
+      return `Already sent today${x.detail ? `: ${x.detail}` : ''}. Each list gets the digest at most once a day.`;
+    case 'list_missing':
+      return `A list no longer exists in Mailercloud${x.detail ? `: ${x.detail}` : ''}. Switch it off in Other lists.`;
+    case 'list_reserved':
+      return `The digest already uses this list${x.detail ? ` (${x.detail})` : ''}, so it cannot be added.`;
+    case 'segment_mismatch':
+      return 'Mailercloud did not keep the lists and exclusion rules as asked, so nothing was sent.';
+    case 'tags_incomplete':
+      return `The newsletter list could not be read in full, so nothing was sent${x.detail ? `: ${x.detail}` : ''}. Try again.`;
+    case 'tags_refused':
+      return `Mailercloud would not tag some newsletter subscribers, so nothing was sent${x.detail ? `: ${x.detail}` : ''}.`;
+    case 'tags_busy':
+      return 'The subscriber sync is busy. Try again in a few minutes.';
+    case 'still_counting':
+      return 'Mailercloud is still counting. Try again.';
+    case 'check_not_ready':
+      return 'The count is not ready yet.';
+    case 'no_allowed_lists':
+      return 'No lists are allowed yet. An admin adds them under Other lists.';
+    case 'check_expired':
+      return 'That check has expired. Press Check again.';
+    case 'mailercloud_error':
+      return `Mailercloud did not answer properly${x.detail ? `: ${x.detail}` : ''}. Nothing was sent. Try again.`;
+    default:
+      return 'This cannot be sent to other lists right now.';
+  }
+}

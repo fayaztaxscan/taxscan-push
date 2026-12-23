@@ -116,6 +116,10 @@ export function parseDigestEnv(src: NodeJS.ProcessEnv) {
     // "Send Free" on the Digests screen before the cut-off (owner, 2026-11-05). Off = both versions follow the routine.
     freeManual: src.DIGEST_FREE_MANUAL === 'true',
     webhooksEnabled: src.DIGEST_WEBHOOKS_ENABLED === 'true',
+    // "Send to other lists" (brief 2026-12-23-digest-other-lists): off = no button, no card, routes 404, the tick does nothing new.
+    listSends: src.DIGEST_LIST_SENDS_ENABLED === 'true',
+    // The newsletter list (already served by Send Free): its people on an allowed list are tagged and left out of list sends.
+    newsletterListId: (src.DIGEST_NEWSLETTER_LIST_ID ?? '').trim(),
     sendAt: (src.DIGEST_SEND_AT ?? '07:30').trim(),
     buildLeadMinutes: intFrom(src, 'DIGEST_BUILD_LEAD_MINUTES', 60),
     cutoff: (src.DIGEST_CUTOFF ?? '17:00').trim(),
@@ -330,6 +334,8 @@ export function parseAudienceEnv(src: NodeJS.ProcessEnv) {
       // `TS Free reader (auto)`: FREE members only. Unset with AUDIENCE_FREE_READERS on = a boot warning and
       // no FREE writes (Premium / Former writes go on).
       tagFree: (src.AUDIENCE_MC_TAG_FREE ?? '').trim(),
+      // `TS Newsletter (auto)`: set by the digest's "Send to other lists" only (never by the audience writer).
+      tagNewsletter: (src.AUDIENCE_MC_TAG_NEWSLETTER ?? '').trim(),
       // Optional (M-5 fallback): a Mailercloud segment "tag = TS Premium (auto)" whose active_count the
       // nightly drift check compares with our applied Premium count. Unset → the tag's own count, if any.
       premiumSegmentId: (src.AUDIENCE_MC_PREMIUM_SEGMENT_ID ?? '').trim(),

@@ -5,6 +5,11 @@ import AudienceCard from '../components/AudienceCard.vue';
 import ConfirmPush from '../components/ConfirmPush.vue';
 import EmailPreviewFrame from '../components/EmailPreviewFrame.vue';
 import StaffPushCard from '../components/StaffPushCard.vue';
+import ListSendPanel from '../components/ListSendPanel.vue';
+import ListSendResults from '../components/ListSendResults.vue';
+import OtherListsCard from '../components/OtherListsCard.vue';
+import { useAuth } from '../composables/useAuth';
+import { hasOpenSend, type ListSend, type ListSendPanelData } from '../composables/listSendView';
 import {
   AUDIENCES,
   AUDIENCE_LABEL,
@@ -132,6 +137,8 @@ type Detail = {
   freeTargetsSegment?: boolean;
   audienceEstimate: Record<Audience, number | null>;
   timeline: { at: string; text: string; by: string | null }[];
+  /** "Send to other lists": absent while the feature is off. */
+  listSends?: ListSendPanelData;
 };
 type HistoryRow = {
   runId: string;
@@ -148,9 +155,12 @@ type HistoryRow = {
     bounces: number | null;
     complaints: number | null;
   }[];
+  listSends?: ListSend[];
 };
 
 const api = useApi();
+const { user } = useAuth();
+const isAdmin = computed(() => user.value?.role === 'ADMIN');
 const status = ref<Status | null>(null);
 const detail = ref<Detail | null>(null);
 const history = ref<HistoryRow[]>([]);
@@ -278,6 +288,30 @@ async function load(keep: string | null = null) {
   }
 }
 
+/**
+ * Re-reads the shown run and the history, quietly: after a list send, or while one is still on its way. A failed read
+ * changes nothing (the next tick asks again), and it never touches the banners.
+ */
+async function refreshSends() {
+  const before = presses;
+  try {
+    const [h] = await Promise.all([api.get<{ runs: HistoryRow[] }>('/api/digest/runs?days=14'), loadDetail(selectedRunId.value)]);
+    if (before === presses) history.value = h.runs;
+  } catch {
+    // Kept as shown.
+  }
+}
+const SEND_REFRESH_MS = 30_000;
+let sendTimer: ReturnType<typeof setInterval> | null = null;
+function refreshOpenSends() {
+  if (document.visibilityState !== 'visible' || loading.value || busy.value) return;
+  if (hasOpenSend(detail.value?.listSends?.sends)) void refreshSends();
+}
+
+/** The history's list sends, newest first, each with its digest's date. */
+const pastSends = computed(() => history.value.flatMap((r) => r.listSends ?? []));
+const runDates = computed(() => Object.fromEntries(history.value.map((r) => [r.runId, r.runDate])));
+
 const errorBanner = ref<HTMLElement | null>(null);
 
 /**
@@ -314,11 +348,13 @@ function onPageShow(e: PageTransitionEvent) {
 onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('pageshow', onPageShow);
+  sendTimer = setInterval(refreshOpenSends, SEND_REFRESH_MS);
   void load();
 });
 onUnmounted(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange);
   window.removeEventListener('pageshow', onPageShow);
+  if (sendTimer) clearInterval(sendTimer);
 });
 
 /** A history row or "Back to today": if a press comes meanwhile, this neither scrolls nor reports. */
@@ -599,6 +635,14 @@ function pair(row: HistoryRow, pick: (v: HistoryRow['variants'][number]) => numb
           </div>
           <p v-for="r in disabledReasons" :key="r" class="muted reason">{{ r }}</p>
 
+          <ListSendPanel
+            v-if="detail.listSends && (detail.listSends.button.show || detail.listSends.sends.length)"
+            :key="detail.runId"
+            :run-id="detail.runId"
+            :panel="detail.listSends"
+            @changed="refreshSends"
+          />
+
           <details v-if="detail.timeline.length" class="timeline">
             <summary>What happened ({{ detail.timeline.length }})</summary>
             <ol>
@@ -799,7 +843,13 @@ function pair(row: HistoryRow, pick: (v: HistoryRow['variants'][number]) => numb
           Figures read Free / Premium. “—” means no data: unsubscribes, hard bounces and spam complaints come
           from the Mailercloud webhook, and are shown only for digests sent while it was receiving.
         </p>
+        <template v-if="pastSends.length">
+          <h3 class="past-sends">Sends to other lists</h3>
+          <ListSendResults :sends="pastSends" :run-dates="runDates" />
+        </template>
       </section>
+
+      <OtherListsCard v-if="isAdmin" @changed="refreshSends" />
     </template>
 
     <ConfirmPush
@@ -1049,6 +1099,10 @@ tr.picked td {
 }
 .legend {
   margin: 10px 0 0;
+}
+.past-sends {
+  margin: 18px 0 4px;
+  font-size: 14px;
 }
 
 @media (max-width: 720px) {
